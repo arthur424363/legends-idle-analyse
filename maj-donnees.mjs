@@ -118,6 +118,7 @@ const json = JSON.stringify({ checked: new Date().toISOString(), changed: same ?
 await writeFile(OUT, json);
 // La page contient aussi une copie, pour marcher hors ligne après téléchargement.
 const PAGE = new URL("./index.html", import.meta.url), html = await readFile(PAGE, "utf8");
-const next = html.replace(/(<script type="application\/json" id="game">)[\s\S]*?(<\/script>)/, (_, a, b) => a + json.replace(/</g, "\\u003c") + b);
+const ready = await readFile(new URL("./builds.json", import.meta.url), "utf8").catch(() => "{}");
+const next = html.replace(/(<script type="application\/json" id="tout">)[\s\S]*?(<\/script>)/, (_, a, b) => a + ready.replace(/</g, "\\u003c") + b).replace(/(<script type="application\/json" id="game">)[\s\S]*?(<\/script>)/, (_, a, b) => a + json.replace(/</g, "\\u003c") + b);
 need(next.includes('"champs"'), "page index.html"); await writeFile(PAGE, next);
 console.log(`${ids.length} champions, ${zones.length} zones, ${Object.keys(items).length} objets, ${Math.round(read / (read + missed) * 100)} % des effets lus – ${same ? "rien de nouveau" : "données mises à jour"}`);
