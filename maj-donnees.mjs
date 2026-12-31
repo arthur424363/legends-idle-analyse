@@ -86,6 +86,7 @@ for (const z of zoneSlugs) {
   for (const m of tab.matchAll(/href="\/fr\/campeoes\/([\w-]+)"[\s\S]*?<\/tr>/g)) { const v = [...m[0].matchAll(/<td class="n">([^<]+)<\/td>/g)].map(x => num(text(x[1]))); if (v.length >= 5) (pay[m[1]] ??= []).push(v.slice(1, 5)); }
   need(Object.values(pay).filter(p => p.length === 2).length >= ids.length, "gains de la zone " + z);
   const zone = { id, name: c[0], fam, pay, min: +lv[1], max: +lv[2], open: num(c[3]), mob: monsters(h, +lv[1], +lv[2]), ...fauna(h, +lv[1], +lv[2], fam), loot: c[5].match(/\d+/g).map(Number).slice(-2) };
+  need(!fam || (zone.nf > 5 && zone.re > 10), "renaissance de la zone " + z);
   zones.push(zone);
   // Rythme : plus il est bas, plus le champion élimine vite (le jeu compense l'XP et l'or).
   const t = h.slice(h.lastIndexOf("Rythme</th>"));

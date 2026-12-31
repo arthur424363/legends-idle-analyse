@@ -170,7 +170,8 @@ export function fauna(h, min, max, fam) {
   const m = tabs.length ? read(tabs[0]).sort((a, b) => b[1] - a[1]) : [], boss = tabs[1] ? read(tabs[1])[0] : null;
   if (fam && m.length > 1) { if (m.length === 2) m[1][7] = fam - 1; else { m[2][7] = fam - 2; } }
   const per = +(L.join(" ").match(/un boss toutes les ([\d ]+) éliminations/)?.[1] ?? "490").replace(/ /g, "");
-  return { m, b: boss, per };
+  /* Nombre de familles dans la forêt et temps avant qu’une famille abattue renaisse. */
+  const t = L.join(" "); return { m, b: boss, per, nf: +(t.match(/La forêt compte (\d+) familles/)?.[1] ?? 0), re: +(t.match(/renaît (\d+) s plus tard/)?.[1] ?? 0) };
 }
 /* Racine de l'arbre : parts d'attaque et de puissance au dernier niveau, ou valeur simple. */
 export function root(h) {

@@ -4,7 +4,8 @@
    Trajets et combats calés sur des compteurs réels du jeu. Sert à comparer des builds, pas à prédire un nombre exact. */
 const SCALE=L=>1621**(((Math.min(L,1000)-1)/999)**1.08);
 let STACK=6000;/* éliminations de Sion depuis son dernier retour à la Fontaine *//* Dernier état calculé : le calcul suivant, presque pareil, part de là au lieu de zéro. */
-let CHAUD=null,PERF=0,T3=2.2,TAL=1,HZ=null,WALK=8.2,BONUS=[1,1];const RMUL={C:.82,B:.91,A:1,S:1.1,SS:1.21,SSS:1.34,D:.73},SQ=new Set(["as","cr","ls","ov","mp","ms"]);
+/* Réglé sur les attaques réellement comptées par le jeu (11 par camp de raptors pour Irelia) : les sorts de zone ne touchent pas toujours tout le groupe. */
+let EA=.75,ES=1.2,CHAUD=null,PERF=0,T3=2.2,TAL=1,HZ=null,WALK=7.3,BONUS=[1,1];const RMUL={C:.82,B:.91,A:1,S:1.1,SS:1.21,SSS:1.34,D:.73},SQ=new Set(["as","cr","ls","ov","mp","ms"]);
 const lerp=(a,L)=>!a?0:L<=20?a[0]+(a[1]-a[0])*(L-1)/19:L<=100?a[1]+(a[2]-a[1])*(L-20)/80:L<=500?a[2]+(a[3]-a[2])*(L-100)/400:a[3];
 /* Les effets qui s'accumulent sont comptés à leur valeur moyenne sur un monstre qui meurt en 1 à 3 secondes, pas à leur maximum. */
 /* Passifs d'objets, dans l'unité du champion. on : à l'impact ; nth : toutes les N attaques ; sb : lame enchantée ; burn : brûlure par seconde ;
@@ -74,7 +75,7 @@ const LAG={ahri:{Q:1,E:.4,R:.5},"aurelion-sol":{Q:.7,R:.35},braum:{Q:.5,R:.5,P:1
 const CAD={"aurelion-sol":{Q:.7,W:.55},twitch:{Q:.8}};
 /* Régénération du mana par seconde aux niveaux 1, 20 et 100. */
 const MREG={zeri:[3,4.9,5.1],twitch:[3.6,5.3,5.4],sion:[4,5.4,5.6],singed:[3.8,5.1,5.2],lux:[4.5,6.4,6.6],lulu:[5.5,6.9,7.1],locke:[3.5,5.4,5.6],kayn:[5.8,8,8.2],irelia:[4,5.9,6.1],galio:[4.8,6.4,6.6],ezreal:[4.3,6.6,6.9],braum:[3.5,6.4,6.6],draven:[4,5.6,5.7],"aurelion-sol":[3,4.9,5.1],ahri:[4,5.9,6.1],darius:[3.3,4.1,4.2]};
-/* Le même trajet moyen partout : il explique six mesures réelles dans trois zones. */
+/* Le même trajet moyen partout : réglé sur six mesures réelles dans trois zones. */
 const zw=()=>1;
 /* Passifs qui ne se cumulent pas : un seul compte par groupe, les attributs restent. */
 const SOLO={};[["stridebreaker","profane-hydra","ravenous-hydra","titanic-hydra"],["divine-sunderer","lich-bane","iceborn-gauntlet","trinity-force","essence-reaver","bloodsong","dusk-and-dawn"],["hollow-radiance","sunfire-aegis"],["perplexity","lord-dominiks-regards"],["manamune","muramana"],["archangels-staff","seraphs-embrace"],["winters-approach","fimbulwinter"]].forEach((g,i)=>g.forEach(k=>SOLO[k]=i+1));
@@ -130,7 +131,7 @@ function simulate(id,L,items,pts){
   const prob=c=>{if(!c)return 1;switch(c[0]){case"cc":return slow?.45:.15;case"slow":return slow?.65:.15;case"elite":return .12;case"low":return Math.min(1,c[1]/100);case"high":return 1-c[1]/100;case"shield":return shieldUp;case"used":return Math.min(1,(uses[c[1]]||.08)*c[2]);case"near":return ranged?.6:.9;case"mark":return .5;case"dot":return .7;case"myhigh":return .75;case"mylow":return .2;default:return .5}};
   const rank=k=>{const i=k==="R"?3:C.order.indexOf(k);return RANK[i].filter(x=>x<=L).length};
   /* Durée d’un camp : tout le groupe à la fois, ou le gros monstre seul si c’est plus long. */
-  const camp=()=>Math.max(HT/Math.max(150,DPS||2000),BIG/Math.max(80,ONE||900));
+  const camp=()=>Math.max(HT/Math.max(150,(DPS||2000)*EA),BIG/Math.max(80,(ONE||900)*ES));
   /* point fixe : les délais dépendent des coups, qui dépendent des délais */
   for(let it=0,calm=0;it<40;it++){
     const was=DPS;
@@ -248,7 +249,7 @@ function simulate(id,L,items,pts){
       /* Résistance : PV, réserves de secours et huit secondes de soins, puis armure, résistance magique et réductions. */
       const sv=P.reduce((n,p)=>n+(p.sv?(p.sv[0]+ev2(p.sv[1],s))*p.sv[2]:0),0)+(id==="galio"&&rank("W")?(.05+.03*rank("W"))*H*.4:0),/* Pour Sion, la résistance est jugée sans ces PV : c’est au début de la chasse qu’il est fragile. */own0=Math.max(1,H-kHP)/H,life=own0*(H+sv+8*Math.min(heal,.12*H));
       /* Trajet propre au champion : vol d’Aurelion Sol, traversée de Kayn, camouflage de Twitch, potion de Singed. */
-      const cyc=F+tf,Pm=P.slice(),dash=(p,d,k)=>Pm.push({af:[0,p*Math.min(1,(nu[k]||0)*F),d]});if(id==="aurelion-sol"&&rank("E"))dash(.7+.15*rank("E"),8,"E");if(id==="kayn"&&rank("E"))dash(form==="y"?.7:.4,1.5,"E");if(id==="singed"&&rank("R"))Pm.push({af:[(30*rank("R")-5)*on5("R",25),0,99]});if(id==="twitch"&&rank("Q"))dash(.1,5,"Q");
+      const cyc=F+tf,Pm=P.slice(),bt=items.find(i=>i.id&&isBoots(i.id));/* La vitesse des bottes compte double après 3 s hors combat. */if(bt&&bt.s.ms)Pm.push({oc:[bt.s.ms,3]});const dash=(p,d,k)=>Pm.push({af:[0,p*Math.min(1,(nu[k]||0)*F),d]});if(id==="aurelion-sol"&&rank("E"))dash(.7+.15*rank("E"),8,"E");if(id==="kayn"&&rank("E"))dash(form==="y"?.7:.4,1.5,"E");if(id==="singed"&&rank("R"))Pm.push({af:[(30*rank("R")-5)*on5("R",25),0,99]});if(id==="twitch"&&rank("Q"))dash(.1,5,"Q");
       /* Draven : l’Adulation, gagnée par élimination et par hache, devient de l’or à chaque élite. */
       const gx=1+S("gold")+(id==="draven"?.0585/fam*25/18+2/18*(1+a*F/fam*.7):0);
       /* Coup le plus fort sur un seul monstre, en part de ses PV : à partir de 1, il one-shot. */
@@ -267,7 +268,7 @@ function travel(ms,P,hits,k=1){
   return(ms+flat)*(1+pct);
 }
 function hunt(id,L,z,T,Tb,ms0,P,rate,gx=1,lag=0,pot=0){
-  const ms=travel(ms0,P,(rate||0)*T,zw(z)),fam=z.fam||3,wc=WALK*zw(z)*legs(ms),pb=z.b?fam/(z.per||490):0,walk=wc*(1+pb)/fam,fight=(Math.max(1,T)+lag+pb*Tb)/fam,kph=3600/(walk+fight),p=z.pay&&z.pay[id],f=Math.max(0,Math.min(1,(L-z.min)/(z.max-z.min))),at=i=>p?p[0][i]+(p[1][i]-p[0][i])*f:0,keep=Math.max(.1,1-.05*Math.max(0,L-z.max));
+  const ms=travel(ms0,P,(rate||0)*T,zw(z)),fam=z.fam||3,wc=WALK*zw(z)*legs(ms),pb=z.b?fam/(z.per||490):0,walk=wc*(1+pb)/fam,fight=(Math.max(1,T)+lag+pb*Tb)/fam,quick=(walk+fight)*fam,wait=z.nf?(z.re+T)/(.6*z.nf):0,/* Une famille met plus de 30 s à renaître : trop rapide, le champion trouve des clairières vides. Un circuit passe par une partie des familles, comptée à 60 %. */kph=3600*fam/((quick**6+wait**6)**(1/6)),p=z.pay&&z.pay[id],f=Math.max(0,Math.min(1,(L-z.min)/(z.max-z.min))),at=i=>p?p[0][i]+(p[1][i]-p[0][i])*f:0,keep=Math.max(.1,1-.05*Math.max(0,L-z.max));
   return{kph,xph:kph*(at(0)+at(2)*pb/fam)*keep*BONUS[0],gph:kph*(at(1)*gx+at(3)*pb/fam)*keep*BONUS[1]-pot*12,walk,fight,ms,lph:kph/((z.loot[0]+z.loot[1])/2)};
 }
 function inZone(z,f){const a=HZ,b=T3;HZ=z;if(z)T3=b*(z.fam>4?1.4:1);try{return f()}finally{HZ=a;T3=b}}
@@ -276,7 +277,7 @@ const jungle=L=>GAME.zones.filter(z=>z.fam&&z.open<=L);
 function zoneRank(id,L,items,pts){return jungle(L).map(z=>({z,r:inZone(z,()=>simulate(id,L,items,pts))})).sort((a,b)=>b.r.xph-a.r.xph)}
 /* Cale le trajet et les bonus du compte sur les chiffres du panneau de chasse. */
 function calibrate(id,L,items,pts,z,real){
-  const w=WALK,b=BONUS;WALK=8.2;BONUS=[1,1];const r=inZone(z,()=>simulate(id,L,items,pts));let walk=8.2;
+  const w=WALK,b=BONUS;WALK=7.3;BONUS=[1,1];const r=inZone(z,()=>simulate(id,L,items,pts));let walk=7.3;
   if(real.kph>0)walk=Math.max(1,Math.min(60,(3600/real.kph-r.fight)*(z.fam||3)/legs(r.ms)/zw(z)));
   const k=real.kph>0?real.kph:r.kph,out={walk,bx:real.xph>0?real.xph/(r.xph/r.kph*k):1,bg:real.gph>0?real.gph/(r.gph/r.kph*k):1,guess:r.kph};WALK=w;BONUS=b;return out;
 }
@@ -373,7 +374,10 @@ function* searchBuild(q){
   const z=GAME.zones.find(x=>x.id===q.zone),C=GAME.champs[q.id],a=[HZ,T3,WALK,BONUS,PERF],st0=STACK;HZ=z;T3=2.2*(z&&z.fam>4?1.4:1);WALK=q.walk;BONUS=[1,1];PERF=q.perf?1:0;
   try{
     const b=yield*bestBuild(q.id,q.L,{need:q.need||1,perf:PERF,starts:q.starts}),R=b.r,out={ids:b.ids,pts:b.pts,gem:b.gem,combos:b.combos.map(c=>c[0]),pool:buildPool(q.L).length,r:{kph:R.kph,xph:R.xph,gph:R.gph,walk:R.walk,fight:R.fight,pot:R.pot,shot:R.shot,shotK:R.shotK,safe:R.safe,lossB:R.lossB,lossC:R.lossC,Tb:R.Tb,fam:(z&&z.fam)||3,stats:R.stats}};
-    out.why=b.ids.map((id,i)=>{const w=simulate(q.id,q.L,b.items.filter((_,j)=>j!==i),b.pts);return[id,prod(R)/prod(w)-1,R.safe/Math.max(.01,w.safe)-1]});yield;
+    out.why=b.ids.map((id,i)=>{const w=simulate(q.id,q.L,b.items.filter((_,j)=>j!==i),b.pts);const it=b.items[i],st=[];
+      /* Pourquoi cet objet : on retire chaque attribut, puis le passif, et on mesure la perte. */
+      for(const k in it.s){if(!STATF[k])continue;const s={...it.s};delete s[k];const g=prod(R)/prod(simulate(q.id,q.L,b.items.map((x,j)=>j===i?{...x,s}:x),b.pts))-1;if(g>.002)st.push([k,+g.toFixed(4)])}
+      const bare=prod(R)/prod(simulate(q.id,q.L,b.items.map((x,j)=>j===i?{...x,id:""}:x),b.pts))-1;return[id,prod(R)/prod(w)-1,R.safe/Math.max(.01,w.safe)-1,st.sort((a,b)=>b[1]-a[1]).slice(0,3),isBoots(id)?0:bare]});yield;
     const g=[];for(const c of CASES)for(const w of[.6,1,1.4]){WALK=q.walk*w;STACK=st0*(w<1?.3:w>1?3:1);g.push(withCase(c,()=>simulate(q.id,q.L,b.items,b.pts).kph))}WALK=q.walk;STACK=st0;out.min=Math.min(...g);out.max=Math.max(...g);
     if(q.worn){const n=simulate(q.id,q.L,q.worn,q.pts);out.now={kph:n.kph,xph:n.xph,safe:n.safe}}
     return out;

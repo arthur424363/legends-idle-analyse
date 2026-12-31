@@ -22,8 +22,9 @@ else if (a === "fusion") {
     x.perf(p); const C = G.champs[id], open = A.jungle(L);
     // Zone : essai rapide d'un build moyen partout, puis vraie recherche dans la meilleure.
     const quick = C.paths[0].gear.filter(k => G.stats[k] && G.stats[k].band <= L).map(k => A.buildItem(k, L, p));
-    const z = open.map(z => [z, A.inZone(z, () => A.prod(A.bestMix(id, L, quick).r))]).sort((u, v) => v[1] - u[1])[0][0];
-    const r = A.inZone(z, () => A.runAll(A.bestBuild(id, L, { perf: p, shakes: 10 })));
+    const cand = open.map(z => [z, A.inZone(z, () => A.prod(A.bestMix(id, L, quick).r))]).sort((u, v) => v[1] - u[1]);
+    // Les deux meilleures zones de l’essai rapide sont vraiment cherchées si elles sont proches.
+    let z = null, r = null; for (const [q, v] of cand.slice(0, 2)) { if (z && v < cand[0][1] * .7) break; const n = A.inZone(q, () => A.runAll(A.bestBuild(id, L, { perf: p, shakes: 8 }))); if (!r || A.prod(n.r) > A.prod(r.r)) { r = n; z = q; } }
     const err = []; if (new Set(r.ids).size !== r.ids.length) err.push("doublon"); if (r.ids.length !== 7 || r.ids.filter(A.isBoots).length !== 1) err.push("emplacements"); if (!A.legal(C, r.pts) || A.spent(C, r.pts) > L) err.push("arbre"); if (r.ids.some(k => G.stats[k].band > L)) err.push("palier"); if (!(r.r.kph > 0)) err.push("résultat");
     if (err.length) throw Error(`${id} ${L} ${p} : ${err}`);
     out[`${id}|${L}|${p}`] = { z: z.id, i: r.ids, t: r.pts, g: r.gem, k: Math.round(r.r.kph) };
