@@ -23,6 +23,14 @@ const IT={
 "mejais-soulstealer":{f:{ap:103}},"rod-of-ages":{f:{hp:83,mn:300,ap:25}},"hubris":{f:{ad:22}},"yun-tal-wildarrows":{f:{cr:.2}},"heartsteel":{f:{hp:250}},"warmogs-armor":{hpi:.12},"spirit-of-the-ancient-golem":{hbx:.25,aura:[45,{},"t"]},"jaksho-the-protean":{resx:.3},"molten-stone-shield":{arx:.2},"fimbulwinter":{cv:{hp:{NI:.15}}},"winters-approach":{cv:{hp:{NI:.15}}},"rite-of-ruin":{f:{cr:.15}},"flesheater":{shF:5},
 "dusk-claws":{on:[30,{R:.12},"t",.6]},"dead-mans-plate":{nth:[8,33,{A0:1},"p",1,1]},"umbral-glaive":{mob:[14,{E:.5},"t"]},"serpents-fang":{mob:[0,{A:.6},"p"]},"runic-sculptor":{sp:[8,150,{AB:.3,P:.24,HB:.009},"m"]},"sword-of-the-divine":{cdc:.25},"kinkou-jitte":{sp:[15,0,{TH:.08},"t"]},"deathfire-grasp":{sp:[90,0,{TH:.15},"m"]},"eclipse":{sp:[8,0,{TH:.1},"p"]},"berserkers-greaves":{},"immortal-path":{amp:.02},"armored-advance":{adx:-.1},"swiftmarch":{f:{af:14}},"ardent-censer":{as:.06,on:[4,{},"m"]},"staff-of-flowing-water":{f:{ap:8}},"dawncore":{f:{ap:20}},
 "randuins-omen":{dr:.02},"plated-steelcaps":{dr:.08},"deaths-dance":{dr:.1},"knights-vow":{dr:.13},"spirit-visage":{hl:.25},"frozen-heart":{dr:.15},"adaptive-helm":{dr:.03},"force-of-nature":{f:{mr:50}},"bloodthirster":{sus:.1}};
+/* Effets relevés sur la fiche de chaque objet. Déplacement : oc = hors combat [vitesse, délai en s] ; af = après un coup ou une élimination [vitesse, %, durée en s]. */
+for(const[k,v]of Object.entries({
+"mobility-boots":{oc:[60,5]},"symbiotic-soles":{oc:[20,5]},"synchronized-souls":{oc:[45,5]},"youmuus-ghostblade":{oc:[20,3],f:{mp:.02}},"trailblazer":{oc:[20,2]},"zephyr":{af:[0,.25,6,5]},"crimson-lucidity":{af:[0,.1,4]},"cosmic-drive":{af:[20,0,4]},"opportunity":{af:[100,0,1.5]},
+"bandlepipes":{af:[20,0,6],as:.2},"night-harvester":{af:[0,.4,1.5]},"stormrazor":{af:[0,.2,1.5]},"mejais-soulstealer":{f:{ap:103,mp:.1}},"experimental-hexplate":{f:{mp:.03}},"force-of-nature":{f:{mr:50,mp:.04}},
+"darksteel-talons":{on:[53,{RB:.25},"t",.5]},"ludens-echo":{sp:[12,138,{P:.05},"m",3]},"runecarver":{sp:[4,72,{AB:.13,P:.096,HB:.0036},"m"]},"sundered-sky":{mob:[0,{A:.6},"p"]},"sword-of-blossoming-dawn":{as:.14},"soul-shroud":{f:{ah:10}},"gluttonous-greaves":{f:{ov:.03}},
+"prowlers-claw":{amp:.02},"hullbreaker":{amp:.01},"bastionbreaker":{amp:.01},"stormsurge":{amp:.01},"shield-of-molten-stone":{arx:.2}}))IT[k]={...IT[k],...v};
+/* Passifs qui ne se cumulent pas : un seul compte par groupe, les attributs restent. */
+const SOLO={};[["stridebreaker","profane-hydra","ravenous-hydra","titanic-hydra"],["divine-sunderer","lich-bane","iceborn-gauntlet","trinity-force","essence-reaver","bloodsong","dusk-and-dawn"],["hollow-radiance","sunfire-aegis"],["perplexity","lord-dominiks-regards"],["manamune","muramana"],["archangels-staff","seraphs-embrace"],["winters-approach","fimbulwinter"]].forEach((g,i)=>g.forEach(k=>SOLO[k]=i+1));
 /* Coups par utilisation et monstres touchés, quand ce n'est pas « un coup, un monstre ». */
 const KIT0={
 ahri:{h:{R:3,W:2.4},n:{Q:T3,R:T3}},"aurelion-sol":{n:{Q:T3,R:T3}},braum:{n:{R:1.7}},darius:{n:{Q:T3},own:"W"},draven:{n:{E:1.7,R:1.7},h:{R:2}},ezreal:{n:{R:T3},hit:"Q"},galio:{n:{Q:T3,W:T3,E:1.7,R:T3}},garen:{n:{E:T3},h:{E:7},own:"Q"},irelia:{n:{W:T3,E:1.7,R:T3},hit:"Q"},katarina:{h:{R:15},n:{R:T3},hit:"E"},locke:{n:{Q:1.7,E:1.7,R:T3}},lulu:{n:{Q:1.7}},lux:{n:{Q:1.6,E:T3,R:T3}},singed:{},sion:{n:{Q:T3,W:T3,E:1.7,R:1.7},m:{Q:1.25}},twitch:{n:{E:1.5}},yasuo:{n:{Q:1.5,R:1.7},hit:"Q"},yone:{n:{Q:1.5,W:T3,R:T3},hit:"Q"},zeri:{n:{W:1.3,R:T3}}};
@@ -45,8 +53,11 @@ function simulate(id,L,items,pts){
   const ML=Math.max(z.min,Math.min(z.max,L)),gap=Math.max(0,ML-L),TH=(z.mob[0]+(z.mob[1]-z.mob[0])*f01)*(HZ?SCALE(ML)/SCALE(L):1)*1.05,TA=z.mob[2],TM=z.mob[3],down=HZ?1/1.05**gap:1;
   const B={hp:lerp(C.base.hp,L),ad:lerp(C.base.ad,L),mn:lerp(C.base.mn,L),ar:lerp(C.base.ar,L),mr:lerp(C.base.mr,L),as:C.base.as[0],as1:lerp(C.base.as,L)/C.base.as[0]-1};
   const I={},P=[],add=(k,v)=>{I[k]=(I[k]||0)+v};
-  for(const it of items){for(const k in it.s)add(k,it.s[k]);const p=IT[it.id];if(p){P.push(p);for(const k in p.f||{})add(k,p.f[k])}
+  const solo={};
+  for(const it of items){for(const k in it.s)add(k,it.s[k]);const p=IT[it.id],g=SOLO[it.id],twice=g&&solo[g];if(g)solo[g]=1;if(p&&!twice){P.push(p);for(const k in p.f||{})add(k,p.f[k])}
     const next=[1,20,50,100,150,200,250,300,350,400,450,500].find(b=>b>it.band)||999;if(L>next)for(const k of["ad","ap","hp"])if(it.s[k])add(k,-it.s[k]*(1-1/(1+.12*(L-next)/50)))}
+  /* Hors tireurs et champions à critique, seul un quart du critique des objets compte. */
+  const crK=/^(draven|ezreal|twitch|zeri|yasuo|yone)$/.test(id)?1:.25;I.cr=(I.cr||0)*crK;
   const S=k=>P.reduce((s,p)=>s+(p[k]||0),0),has=k=>P.some(p=>p[k]);
   if((I.ap||0)>(I.ad||0)||/^(ahri|aurelion-sol|lux|lulu|singed|galio|locke|braum)$/.test(id))add("ap",I.af||0);else add("ad",.6*(I.af||0));
   /* talents : effets permanents et déclenchés */
@@ -80,11 +91,11 @@ function simulate(id,L,items,pts){
     /* stats */
     const hi=(I.hp||0)*(1+S("hpi")),H0=(B.hp+hi)*(1+(q.hp||0)),MN0=B.mn+(I.mn||0),MN=MN0*(1+(q.mn||0));let H=H0+S("hbx")*(H0-B.hp);
     let ar=(B.ar+(I.ar||0)*(1+S("resx")))*(1+(q.ar||0)+S("arx")),mr=(B.mr+(I.mr||0)*(1+S("resx")))*(1+(q.mr||0)),ad=(B.ad+(I.ad||0))*(1+(q.ad||0)+S("adx")),ap=(I.ap||0)*(1+(q.ap||0)+S("apx"));
-    const V=()=>({A:ad,AB:Math.max(0,ad-B.ad),A0:B.ad,P:ap,H,HB:Math.max(0,H-B.hp),MM:H*.3,R:ar,M:Math.max(0,mr-B.mr*.0),N:MN,NI:I.mn||0,S:H*.12,L:H*.02,E:(I.le||0)+S("le"),TH,TM:TH*.45,TC:TH*.55});
+    const V=()=>({A:ad,AB:Math.max(0,ad-B.ad),A0:B.ad,P:ap,H,HB:Math.max(0,H-B.hp),MM:H*.3,R:ar,RB:Math.max(0,ar-B.ar),M:Math.max(0,mr-B.mr*.0),N:MN,NI:I.mn||0,S:H*.12,L:H*.02,E:(I.le||0)+S("le"),TH,TM:TH*.45,TC:TH*.55});
     const ev2=(v,s)=>{let t=0;for(const k in v)t+=v[k]*(s[k]||0);return t};
     let s=V();for(const p of P)for(const to in p.cv||{}){const x=ev2(p.cv[to],s);if(to==="ad")ad+=x;else if(to==="ap")ap+=x*(1+S("apx"));else H+=x}
     s=V();let dA=0,dP=0;for(const[to,v,w]of conv){const x=ev2(v,s)*w;if(to==="ad")dA+=x;else dP+=x}ad+=dA;ap+=dP;
-    let cr=(I.cr||0)+(q.cr||0)+Math.min(.3,S("crHB")*(H-B.hp)),cd=2+(I.cd||0)+(q.cd||0)+(I.cr||0)*S("cdc");if(id==="yasuo"||id==="yone"){cr*=2;cd-=.1;if(cr>1)ad+=50*(cr-1)}if(has("ie")&&cr>1)cd+=2*Math.min(1,(id==="yasuo"||id==="yone"?0:cr-1));cr=Math.min(1,cr);
+    let cr=(I.cr||0)+(q.cr||0)+crK*Math.min(.3,S("crHB")*(H-B.hp)),cd=2+(I.cd||0)+(q.cd||0)+(I.cr||0)*S("cdc");if(id==="yasuo"||id==="yone"){cr*=2;cd-=.1;if(cr>1)ad+=50*(cr-1)}if(has("ie")&&cr>1)cd+=2*Math.min(1,(id==="yasuo"||id==="yone"?0:cr-1));cr=Math.min(1,cr);
     const bas=B.as1+(I.as||0)+(q.as||0)+S("as")+ (id==="ezreal"?.4:id==="irelia"?.35:0);let as=B.as*(1+bas);
     const qr=k=>C.spells[k]?.as?.[Math.max(0,rank(k)-1)]||0;if(id==="twitch")as+=B.as*qr("Q")*Math.min(1,(uses.Q||0)*(6+(own.x4?.[0]||0)));if(id==="draven")as+=B.as*qr("W")*.7;if(id==="lulu")as+=B.as*qr("W")*.2;if(id==="galio")as+=B.as*.2;
     if(id==="zeri"){if(as>1.5){ad+=(as-1.5)*40;as=1.5}}else if(as>2)as=2+(as-2)/2;
@@ -143,13 +154,18 @@ function simulate(id,L,items,pts){
     sum=0;for(const k in out)sum+=out[k];DPS=it<3?sum:(DPS+sum)/2;kills=Math.min(1.6,1/(TH/Math.max(1,DPS)+.7));out.shieldRate=shieldRate;shieldUp=Math.min(.8,shieldRate*2.5);
     if(it===8){delete out.shieldRate;const dr=(1+(q.dr||0))*(1-Math.min(.5,S("dr"))),ls=(I.ls||0)+(q.ls||0),ov=(I.ov||0)+(q.ov||0);let hs=0;for(const[v,r]of heals)hs+=ev2(v,s)*r;
       const heal=(.4*(ls*(out.attaques||0)+ov*sum)*TH/TH+hs*mu[2]+H*S("heal"))*(1+(q.hl||0)+S("hl"));
-      return{dps:sum,ehp:H*(1+(ar+mr)/200)/Math.max(.25,dr),heal,parts:out,stats:{ad,ap,hp:H,as,cr,cd,ar,mr},cover:total?cover/total:1,...hunt(id,L,z,sum,TH,(lerp(C.base.ms,L)+(I.ms||0))*(1+(I.mp||0)+(q.ms||0)))}}
+      return{dps:sum,ehp:H*(1+(ar+mr)/200)/Math.max(.25,dr),heal,parts:out,stats:{ad,ap,hp:H,as,cr,cd,ar,mr},cover:total?cover/total:1,...hunt(id,L,z,sum,TH,(lerp(C.base.ms,L)+(I.ms||0))*(1+(I.mp||0)+(q.ms||0)),P,a+kh)}}
   }
 }
 /* Une chasse alterne trajets et combats. WALK est le trajet moyen entre deux familles de monstres, à 395 de vitesse,
    calé sur deux mesures réelles. Au-dessus de la zone, chaque niveau retire 5 % des gains. Un boss vient environ toutes les 490 éliminations. */
-function hunt(id,L,z,dps,TH,ms){
-  const fam=z.fam||3,walk=WALK*395/ms/fam,fight=TH/Math.max(1,dps),kph=3600/(walk+fight),p=z.pay&&z.pay[id],f=Math.max(0,Math.min(1,(L-z.min)/(z.max-z.min))),at=i=>p?p[0][i]+(p[1][i]-p[0][i])*f:0,keep=Math.max(.1,1-.05*Math.max(0,L-z.max)),nb=z.boss||1;
+/* Vitesse moyenne pendant un trajet : certains bonus ne durent que quelques secondes, d’autres attendent la fin du combat. */
+function travel(ms,P,hits){
+  const tf=WALK*395/ms;let flat=0,pct=0;for(const p of P||[]){if(p.oc)flat+=p.oc[0]*Math.max(0,1-p.oc[1]/tf);if(p.af){const u=Math.min(1,p.af[2]/tf)*(p.af[3]?Math.min(1,hits/p.af[3]):1);flat+=p.af[0]*u;pct+=p.af[1]*u}}
+  return(ms+flat)*(1+pct);
+}
+function hunt(id,L,z,dps,TH,ms0,P,rate){
+  const ms=travel(ms0,P,(rate||0)*TH/Math.max(1,dps)*(z.fam||3)),fam=z.fam||3,walk=WALK*395/ms/fam,fight=TH/Math.max(1,dps),kph=3600/(walk+fight),p=z.pay&&z.pay[id],f=Math.max(0,Math.min(1,(L-z.min)/(z.max-z.min))),at=i=>p?p[0][i]+(p[1][i]-p[0][i])*f:0,keep=Math.max(.1,1-.05*Math.max(0,L-z.max)),nb=z.boss||1;
   return{kph,xph:kph*(at(0)+at(2)*nb/490)*keep*BONUS[0],gph:kph*(at(1)+at(3)*nb/490)*keep*BONUS[1],walk,fight,ms,lph:kph/((z.loot[0]+z.loot[1])/2)};
 }
 function inZone(z,f){const a=HZ,b=T3;HZ=z;if(z)T3=b*(z.fam>4?1.4:1);try{return f()}finally{HZ=a;T3=b}}
@@ -196,6 +212,50 @@ function bestMix(id,L,items,can=()=>true){
       const r=simulate(id,L,items,pts);if(!best||r.xph>best.r.xph)best={p,pts,r,combos:C.combos.filter(c=>comboOn(C,pts,c))}}}
   return best;
 }
+/* Recherche du meilleur build, sans partir d’un ensemble conseillé : tous les légendaires et toutes les bottes du niveau, six objets et une paire de bottes, sans doublon.
+   floor : résistance minimale. seeds : équipements de départ. À utiliser avec next() pour ne pas bloquer la page. */
+function buildPool(L){return Object.keys(GAME.stats).filter(k=>{const d=GAME.stats[k];return GAME.items[k]&&(d.leg||d.boots)&&d.band<=Math.max(L,1)&&(d.boots||d.band>0)})}
+const buildItem=(k,L)=>({...itemReal({itemId:k,q:"B",refine:5}),band:L});
+function* bestBuild(id,L,{floor=0,seeds=[],can}={}){
+  let pool=buildPool(L);const it=Object.fromEntries(pool.map(k=>[k,buildItem(k,L)])),boots=pool.filter(isBoots);let gear=pool.filter(k=>!isBoots(k)),short=false;
+  const val=(b,pts)=>{const r=simulate(id,L,b.map(k=>it[k]),pts);return{r,s:r.xph*(floor&&r.ehp<floor?(r.ehp/floor)**3:1)}};
+  const C=GAME.champs[id];let top=null;
+  /* départs : vide, les deux chemins les plus prometteurs, puis les équipements donnés */
+  const starts=[-1,...[0,1,2].map(p=>[p,bestTree(id,p,L,[]).s]).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]),...seeds.map((_,i)=>i+3)];
+  for(const p of starts){
+    let b=p>=3?seeds[p-3].filter(k=>it[k]):[],pts=p<0?{}:p<3?bestTree(id,p,L,[]).pts:bestMix(id,L,b.map(k=>it[k]),can).pts;if(can)pts=Object.fromEntries(Object.entries(pts).filter(([k])=>can(k)));b=[...b.filter(k=>!isBoots(k)).slice(0,6),...b.filter(isBoots).slice(0,1)];
+    let cur=val(b,pts);yield;
+    /* remplissage glouton, puis échanges un par un */
+    while(b.filter(k=>!isBoots(k)).length<Math.min(6,gear.length)){let m=null;for(const k of gear){if(b.includes(k))continue;const v=val([...b,k],pts);if(!m||v.s>m.v.s)m={k,v}}b.push(m.k);cur=m.v;yield}
+    if(!b.some(isBoots)&&boots.length){let m=null;for(const k of boots){const v=val([...b,k],pts);if(!m||v.s>m.v.s)m={k,v}}b.push(m.k);cur=m.v}
+    /* seuls les objets qui apportent quelque chose à ce champion restent en course */
+    if(!short){const g=gear.map(k=>{let m=0;for(let i=0;i<b.length;i++)if(!isBoots(b[i])&&i%2===0){const n=b.slice();n[i]=k;m=Math.max(m,val(n,pts).s)}return[k,m]}).sort((x,y)=>y[1]-x[1]);gear=g.slice(0,60).map(x=>x[0]);for(const k of[...b,...seeds.flat()])if(it[k]&&!isBoots(k)&&!gear.includes(k))gear.push(k);short=true;yield}
+    for(let round=0;round<6;round++){
+      const x=bestMix(id,L,b.map(k=>it[k]),can);let moved=false;const vx=val(b,x.pts);if(vx.s>cur.s*1.0005){pts=x.pts;cur=vx;moved=true}yield;
+      for(let i=0;i<b.length;i++){let m=null;for(const k of isBoots(b[i])?boots:gear){if(b.includes(k))continue;const n=b.slice();n[i]=k;const v=val(n,pts);if(v.s>cur.s*1.0005&&(!m||v.s>m.v.s))m={n,v}}if(m){b=m.n;cur=m.v;moved=true}yield}
+      if(!moved)break}
+    if(!top||cur.s>top.s)top={ids:b,pts,s:cur.s,r:cur.r,p};
+  }
+  top.combos=(C.combos||[]).filter(c=>comboOn(C,top.pts,c));top.items=top.ids.map(k=>it[k]);return top;
+}
+/* Demande complète de la page : meilleur build, comparaison avec l’état actuel et ordre des achats. Tourne en arrière-plan. */
+function* searchBuild(q){
+  const z=GAME.zones.find(x=>x.id===q.zone),C=GAME.champs[q.id],a=[HZ,T3,WALK,BONUS];HZ=z;T3=2.2*(z&&z.fam>4?1.4:1);WALK=q.walk;BONUS=[1,1];
+  try{
+    const can=q.blocked?k=>!q.blocked.includes(k):undefined,naked=simulate(q.id,q.L,[],{}),now=q.worn&&simulate(q.id,q.L,q.worn,q.pts),ref=now||naked;
+    const b=yield*bestBuild(q.id,q.L,{floor:q.farm?0:now?now.ehp:naked.ehp*1.6,seeds:q.worn?[q.worn.map(i=>i.id)]:[],can}),out={ids:b.ids,pts:b.pts,combos:b.combos.map(c=>c[0]),r:{kph:b.r.kph,xph:b.r.xph,gph:b.r.gph,ehp:b.r.ehp,walk:b.r.walk,fight:b.r.fight},pool:buildPool(q.L).length,ehp0:naked.ehp};
+    const why=simulate(q.id,q.L,b.items,b.pts);out.why=b.items.map((it,i)=>{const w=simulate(q.id,q.L,b.items.filter((_,j)=>j!==i),b.pts);return[it.id,why.xph/w.xph-1,why.ehp/w.ehp-1]});
+    if(now){
+      const tree=bestMix(q.id,q.L,q.worn,can);out.tree=tree.r.xph/now.xph-1;out.gain=b.r.xph/now.xph-1;out.ehp=b.r.ehp/now.ehp-1;
+      const g=[];for(const c of CASES)for(const w of[.6,1,1.4]){WALK=q.walk*w;g.push(withCase(c,()=>simulate(q.id,q.L,b.items,b.pts).xph/simulate(q.id,q.L,q.worn,q.pts).xph-1))}WALK=q.walk;out.min=Math.min(...g);out.max=Math.max(...g);yield;
+      /* ordre : à chaque étape, l’échange qui rapporte le plus, avec l’arbre du build final */
+      let cur=q.worn.slice(),last=simulate(q.id,q.L,cur,b.pts).xph;out.order=[];let left=b.ids.filter(k=>!cur.some(i=>i.id===k));
+      while(left.length){let m=null;for(const k of left)for(let i=0;i<cur.length||(i===cur.length&&cur.length<7);i++){if(cur[i]&&(b.ids.includes(cur[i].id)||isBoots(cur[i].id)!==isBoots(k)))continue;const n=cur.slice();n[i]=buildItem(k,q.L);const x=simulate(q.id,q.L,n,b.pts).xph;if(!m||x>m.x)m={k,n,x,old:cur[i]&&cur[i].id}}if(!m)break;out.order.push([m.k,m.old||"",m.x/last-1]);last=m.x;cur=m.n;left=left.filter(k=>k!==m.k)}
+    }
+    return out;
+  }finally{[HZ,T3,WALK,BONUS]=a}
+}
+const runAll=g=>{let x;do x=g.next();while(!x.done);return x.value};
 /* Le résultat dépend d'hypothèses : on le recalcule avec des groupes plus ou moins grands et des talents plus ou moins forts.
    Un chemin n'est annoncé meilleur que s'il gagne dans la plupart des cas. */
 const CASES=[[2.2,1],[2.2,.6],[1.5,1],[1.5,.6],[3,1]];
