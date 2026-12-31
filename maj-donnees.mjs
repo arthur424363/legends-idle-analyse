@@ -2,7 +2,7 @@
 // Les icônes viennent de Data Dragon, le catalogue public de Riot Games.
 // Usage : node maj-donnees.mjs   (Node 20 ou plus, aucune dépendance)
 import { readFile, writeFile } from "node:fs/promises";
-import { combo, talent, champion, classes, itemStats, monsters } from "./effets.mjs";
+import { fauna, root, summit, combo, talent, champion, classes, itemStats, monsters } from "./effets.mjs";
 
 const WIKI = "https://wiki.legendsidle.lol/fr";
 const OUT = new URL("./data.json", import.meta.url);
@@ -58,13 +58,14 @@ for (const id of ids) {
       const ex = m[3].match(/class="facanha"[^>]*>([\s\S]*?)<\/p>/);
       talents[+m[2] - 1] = [text(m[3].match(/<b>([\s\S]*?)<\/b>/)[1]), lv, pts ? [+pts[1], +pts[2]] : +small.match(/(\d+) points/)[1], gate, ex ? text(ex[1]).replace(/^Exploit\s*:\s*/, "") : "", small.match(/^(Passif|[QWER])\b/)?.[1].replace("Passif", "P") ?? "", slugsIn(m[3])];
       // Effets chiffrés du talent, pour le calcul de dégâts.
-      const fx = talent([...m[3].matchAll(/<p>([\s\S]*?)<\/p>/g)].map(p => text(p[1])).filter(t => !/Puissance du sommet/.test(t))); talents[+m[2] - 1].push(fx.fx, fx.miss); read += fx.fx.length; missed += fx.miss;
+      const fx = talent([...m[3].matchAll(/<p>([\s\S]*?)<\/p>/g)].map(p => text(p[1])).filter(t => !/Puissance du sommet/.test(t))); talents[+m[2] - 1].push(fx.fx, fx.miss); { const p = summit([...m[3].matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map(p => text(p[1]))); if (p) talents[+m[2] - 1].push(p); } read += fx.fx.length; missed += fx.miss;
     }
     need(talents.length === 17 && !talents.includes(undefined), `talents de ${id}`);
     const gear = set ? slugsIn(set[1]) : []; need(gear.length >= 3, `objets conseillés de ${id}`);
     paths.push({ name: text(sec.match(/<h2[^>]*>([\s\S]*?)<\/h2>/)[1]), gear, talents });
   }
   champs[id] = { name: text(h.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)[1]).replace(/^Arbre (de |d['’])/, ""), paths, ...champion(all["/campeoes/" + id], h) };
+  champs[id].root = root(h); need(champs[id].root, `racine de ${id}`);
   // Combinaisons : gratuites, actives quand leurs deux talents sont au dernier niveau.
   const ci = h.indexOf('id="combinacoes"'), cu = ci < 0 ? "" : h.slice(ci, h.indexOf("</ul>", ci));
   champs[id].combos = [...cu.matchAll(/<li id="[\w-]+"><strong[^>]*>([\s\S]*?)<\/strong> \(([\s\S]*?)\)\s*:\s*([\s\S]*?)<\/li>/g)].map(m => {
@@ -84,7 +85,7 @@ for (const z of zoneSlugs) {
   const fam = +(text(h).match(/Une famille rapporte (\d+) éliminations/)?.[1] ?? 0), pay = {}, tab = h.slice(h.lastIndexOf("Rythme</th>"));
   for (const m of tab.matchAll(/href="\/fr\/campeoes\/([\w-]+)"[\s\S]*?<\/tr>/g)) { const v = [...m[0].matchAll(/<td class="n">([^<]+)<\/td>/g)].map(x => num(text(x[1]))); if (v.length >= 5) (pay[m[1]] ??= []).push(v.slice(1, 5)); }
   need(Object.values(pay).filter(p => p.length === 2).length >= ids.length, "gains de la zone " + z);
-  const zone = { id, name: c[0], fam, pay, min: +lv[1], max: +lv[2], open: num(c[3]), mob: monsters(h, +lv[1], +lv[2]), loot: c[5].match(/\d+/g).map(Number).slice(-2) };
+  const zone = { id, name: c[0], fam, pay, min: +lv[1], max: +lv[2], open: num(c[3]), mob: monsters(h, +lv[1], +lv[2]), ...fauna(h, +lv[1], +lv[2], fam), loot: c[5].match(/\d+/g).map(Number).slice(-2) };
   zones.push(zone);
   // Rythme : plus il est bas, plus le champion élimine vite (le jeu compense l'XP et l'or).
   const t = h.slice(h.lastIndexOf("Rythme</th>"));

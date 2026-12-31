@@ -1,0 +1,79 @@
+# Recalcule les meilleurs builds sur les machines de GitHub, seulement quand les données du jeu ou le moteur ont changé.
+name: Meilleurs builds
+on:
+  schedule:
+    - cron: "47 */6 * * *"
+  push:
+    branches: [main]
+    paths: [moteur.js, builds.mjs, .github/workflows/builds.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: builds
+  cancel-in-progress: true
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    outputs:
+      etat: ${{ steps.c.outputs.etat }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: c
+        run: echo "etat=$(node builds.mjs cle)" >> "$GITHUB_OUTPUT"
+  calcul:
+    needs: verifier
+    if: needs.verifier.outputs.etat == 'a-refaire'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Quatre calculs à la fois
+        run: |
+          for i in 0 1 2 3; do node builds.mjs $((${{ matrix.part }} * 4 + i)) 40 > log-$i.txt 2>&1 & p[$i]=$!; done
+          ok=0; for i in 0 1 2 3; do wait ${p[$i]} || ok=1; cat log-$i.txt; done; exit $ok
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.part }}
+          path: builds-*.json
+  reunir:
+    needs: calcul
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+      - run: node builds.mjs fusion parts
+      - name: Enregistrer et remettre la page en ligne
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp builds.json /tmp/builds.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q origin main && git checkout -q -B main origin/main
+          cp /tmp/builds.json builds.json
+          git add builds.json
+          git diff --cached --quiet || git commit -m "Meilleurs builds recalculés"
+          git push
+          gh workflow run maj.yml

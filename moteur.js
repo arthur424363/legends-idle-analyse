@@ -3,7 +3,8 @@
    Simplifications : groupe de trois monstres (2,2 touchés en moyenne par une grande zone), sommets non comptés.
    Trajets et combats calés sur des compteurs réels du jeu. Sert à comparer des builds, pas à prédire un nombre exact. */
 const SCALE=L=>1621**(((Math.min(L,1000)-1)/999)**1.08);
-let STACK=6000;/* éliminations de Sion depuis son dernier retour à la Fontaine */let T3=2.2,TAL=1,HZ=null,WALK=6.5,BONUS=[1,1];const RMUL={C:.82,B:.91,A:1,S:1.1,SS:1.21,SSS:1.34,D:.73},SQ=new Set(["as","cr","ls","ov","mp","ms"]);
+let STACK=6000;/* éliminations de Sion depuis son dernier retour à la Fontaine *//* Dernier état calculé : le calcul suivant, presque pareil, part de là au lieu de zéro. */
+let CHAUD=null,PERF=0,T3=2.2,TAL=1,HZ=null,WALK=8.5,BONUS=[1,1];const RMUL={C:.82,B:.91,A:1,S:1.1,SS:1.21,SSS:1.34,D:.73},SQ=new Set(["as","cr","ls","ov","mp","ms"]);
 const lerp=(a,L)=>!a?0:L<=20?a[0]+(a[1]-a[0])*(L-1)/19:L<=100?a[1]+(a[2]-a[1])*(L-20)/80:L<=500?a[2]+(a[3]-a[2])*(L-100)/400:a[3];
 /* Les effets qui s'accumulent sont comptés à leur valeur moyenne sur un monstre qui meurt en 1 à 3 secondes, pas à leur maximum. */
 /* Passifs d'objets, dans l'unité du champion. on : à l'impact ; nth : toutes les N attaques ; sb : lame enchantée ; burn : brûlure par seconde ;
@@ -40,6 +41,25 @@ for(const[k,v]of Object.entries({
 "steraks-gage":{sv:[0,{HB:.6},.5]},"maw-of-malmortius":{sv:[200,{AB:1.5},.25]},"immortal-shieldbow":{sv:[600,{},.5]},"seraphs-embrace":{sv:[0,{N:.18},.5]},"protoplasm-harness":{sv:[600,{RB:1.75,M:1.75},.5]},"guardian-angel":{sv:[0,{H:.2},.4]},"zhonyas-hourglass":{sv:[300,{},.4]},"kaenic-rookern":{sv:[0,{H:.15},.4]},"armored-advance":{sv:[0,{H:.1},.8]},"chainlaced-crushers":{sv:[0,{H:.1},.4]},"locket-of-the-iron-solari":{sv:[250,{},.2]},"gargoyle-stoneplate":{sv:[300,{HB:1},.15]},"redemption":{sv:[300,{},.4]},"bloodthirster":{sv:[270,{},.8]},"solstice-sleigh":{sv:[150,{},.4],af:[0,.1,2]},
 "anathemas-chains":{dr:.04},"celestial-opposition":{dr:.05},"crown-of-the-shattered-queen":{dr:.04},"radiant-virtue":{rHP:.125},"goredrinker":{hs:[0,{A:.023,H:.004}]},"sundered-sky":{hk:[0,{A0:.9,H:.01}]},"sword-of-blossoming-dawn":{hh:[40,{AB:.1,P:.07}]},"dusk-and-dawn":{hs:[0,{P:.05,HB:.015}]},"athenes-unholy-grail":{hSpell:.15},"echoes-of-helia":{hSpell:.12},"hemomancers-helm":{hemo:1},"warmogs-armor":{warm:1},"spirit-of-the-ancient-golem":{hs:[60,{}]},"unending-despair":{heal:0,hs:[0,{HB:.04}]},"shurelyas-battlesong":{af:[0,.05,4]}
 }))IT[k]={...IT[k],...v};
+/* Mana qui s’accumule : 360 une fois l’objet rempli. */
+const FLUX=new Set(["manamune","archangels-staff","winters-approach"]);
+/* Œuvre d’Ornn : le passif vaut à peu près une fois et demie sa version normale. */
+const UP=["on","nth","sb","sp","mob","burn","aura","fam","boom","ult","hurt","hs","hh","hk"],UPN=["amp","ampS","ampA","ampM","ampP","apx","adx","cl","cl2","bolt","shA","shM","dr","hbx","hpi","resx","arx","mrx","as","cdc","bleed","mor","heal5","bubble","hSpell","ahAD","nav","cap","sbCap","spCap","nthCap"],ORN={};
+function ornn(id){if(ORN[id])return ORN[id];const p=IT[id];if(!p)return p;const o={...p};
+  for(const k of UP)if(o[k]){const j=["nth","sp"].includes(k)?1:0;o[k]=o[k].map((x,i)=>i===j&&typeof x==="number"?x*1.5:i===j+1&&x&&typeof x==="object"?Object.fromEntries(Object.entries(x).map(([a,b])=>[a,b*1.5])):x)}
+  for(const k of UPN)if(typeof o[k]==="number")o[k]*=k==="apx"?1.33:1.5;if(o.af)o.af=[o.af[0]*1.5,id==="night-harvester"?o.af[1]:o.af[1]*1.5,...o.af.slice(2)];if(o.cv)o.cv=Object.fromEntries(Object.entries(o.cv).map(([a,b])=>[a,Object.fromEntries(Object.entries(b).map(([c,d])=>[c,d*1.5]))]));return ORN[id]=o}
+/* Racine de l’arbre : [déclencheur, sort, toutes les N fois, monstres touchés]. Les autres racines ont un effet propre. */
+const RAC={ahri:["h","Q",1,1.7],"aurelion-sol":["A","",3,1.6],darius:["u","Q",1,1.9],ezreal:["u","Q",1,1.3],garen:["u","Q",1,1.7],katarina:["u","Q",1,1.9],locke:["u","Q",1,1],lulu:["u","Q",.5,1],lux:["u","Q",1,1.7],singed:["s",3,1,1.9],yasuo:["u","Q",3,1.7],yone:["A","",2,1],zeri:["A","",4,1.5]};
+const APC=/^(ahri|aurelion-sol|lux|lulu|singed|galio|locke|braum|katarina)$/;
+function rootFx(id,q){if(!q)return[];const c=RAC[id];if(c)return[{on:c[0],x:c[1],...(c[2]!==1?{every:c[2]}:{}),e:[{k:"dmg",v:{A:q.a,P:q.p},t:APC.test(id)||id==="yone"||id==="zeri"?"m":"p",n:c[3]}]}];
+  return id==="braum"||id==="galio"?[{on:"u",x:"Q",e:[{k:"shield",v:{H:q.v}}]}]:id==="irelia"?[{cd:3,on:"u",x:"Q",e:[{k:"heal",v:{H:q.v}}]}]:id==="draven"?[{on:"x",e:[{k:"stat",s:"dA",v:q.v*.7}]}]:id==="sion"?[{on:"x",e:[{k:"stat",s:"dr",v:-q.v*.2}]}]:id==="kayn"?[{on:"u",x:"Q",every:2,e:[{k:"dmg",v:{A:q.v,P:q.v*.65},t:"p",n:1.7},{k:"heal",v:{MM:q.v}}]}]:id==="twitch"?[{on:"K",e:[{k:"dmg",v:{A:q.v*2,P:q.v*2},t:"p",n:1}]}]:[]}
+/* Sommets décrits sans formule : le wiki ne donne que leur puissance, comptée ici comme une part d’attaque ou de puissance, au plus toutes les 4 s. */
+const summitFx=(id,t)=>t[9]&&!t[7].length?[{cd:4,on:t[5]&&t[5]!=="P"?"h":"A",x:t[5],e:[{k:"dmg",v:APC.test(id)?{P:t[9]}:{A:t[9]},t:APC.test(id)?"m":"p",n:1.7}]}]:t[7];
+/* Parties de talents que la lecture automatique ne comprend pas, écrites à la main d’après leur texte. */
+const EXTRA={"kayn y10":[{on:"K",e:[{k:"next",x:"Q",T:4,p:.05},{k:"next",x:"W",T:4,p:.05}]}],"kayn y15":[{on:"u",x:"E",e:[{k:"next",x:"Q",T:9,p:.3}]}],"singed x8":[{on:"x",e:[{k:"stat",s:"dt",v:.12}]}],"yasuo x8":[{on:"C",every:3,e:[{k:"hit",p:.49,n:1}]}]};
+/* Coût d’un talent selon son rang. Les sommets coûtent 40 puis 60 points. */
+const tcost=(t,r)=>Array.isArray(t[2])?(r>=2?100:r?40:0):t[2]/t[1]*r;
+const trank=(t,n)=>Array.isArray(t[2])?(n>=100?2:n>=40?1:0):Math.min(t[1],Math.floor(n/(t[2]/t[1])+1e-9));
 /* Champions : soin ou bouclier de leur kit (utile aux objets qui y réagissent), contrôle, immobilisation, et tir à 600 unités ou plus. */
 const KITHS={darius:u=>u.Q,garen:u=>u.W,irelia:u=>u.Q,locke:u=>u.W,lulu:u=>u.E*.3,lux:u=>u.W*2,sion:u=>u.W,yone:u=>u.W,kayn:u=>u.E,yasuo:()=>.08};
 const CCS={ahri:"E","aurelion-sol":"QR",braum:"QR",darius:"EW",draven:"E",galio:"WER",irelia:"ER",kayn:"W",locke:"QR",lulu:"QR",lux:"QE",singed:"WE",sion:"QER",twitch:"W",yasuo:"R",yone:"R",zeri:"W"},IMM={ahri:"E","aurelion-sol":"QR",braum:"R",darius:"E",draven:"E",galio:"WER",irelia:"E",lulu:"R",lux:"Q",singed:"E",sion:"QER",yasuo:"R",yone:"R"},FAR=/^(ahri|lux|ezreal|locke|zeri|lulu|twitch|draven)$/;
@@ -51,8 +71,8 @@ const LAG={ahri:{Q:1,E:.4,R:.5},"aurelion-sol":{Q:.7,R:.35},braum:{Q:.5,R:.5,P:1
 const CAD={"aurelion-sol":{Q:.7,W:.55},twitch:{Q:.8}};
 /* Régénération du mana par seconde aux niveaux 1, 20 et 100. */
 const MREG={zeri:[3,4.9,5.1],twitch:[3.6,5.3,5.4],sion:[4,5.4,5.6],singed:[3.8,5.1,5.2],lux:[4.5,6.4,6.6],lulu:[5.5,6.9,7.1],locke:[3.5,5.4,5.6],kayn:[5.8,8,8.2],irelia:[4,5.9,6.1],galio:[4.8,6.4,6.6],ezreal:[4.3,6.6,6.9],braum:[3.5,6.4,6.6],draven:[4,5.6,5.7],"aurelion-sol":[3,4.9,5.1],ahri:[4,5.9,6.1],darius:[3.3,4.1,4.2]};
-/* Trajet propre à la zone, comparé au trajet moyen : mesuré sur les raptors, les loups et Brambleback, supposé entre les deux ailleurs. */
-const ZW={"blue-raptors":.75,"red-raptors":.75,"blue-wolves":1.85,"red-wolves":1.85,"blue-brambleback":1,"red-brambleback":1},zw=z=>ZW[z.id]||1.4;
+/* Le même trajet moyen partout : il explique cinq mesures réelles dans trois zones. */
+const zw=()=>1;
 /* Passifs qui ne se cumulent pas : un seul compte par groupe, les attributs restent. */
 const SOLO={};[["stridebreaker","profane-hydra","ravenous-hydra","titanic-hydra"],["divine-sunderer","lich-bane","iceborn-gauntlet","trinity-force","essence-reaver","bloodsong","dusk-and-dawn"],["hollow-radiance","sunfire-aegis"],["perplexity","lord-dominiks-regards"],["manamune","muramana"],["archangels-staff","seraphs-embrace"],["winters-approach","fimbulwinter"]].forEach((g,i)=>g.forEach(k=>SOLO[k]=i+1));
 /* Coups par utilisation et monstres touchés, quand ce n'est pas « un coup, un monstre ». */
@@ -74,11 +94,14 @@ function comboGain(id,L,items,pts,c){try{COMBO=c;const a=simulate(id,L,items,pts
 function simulate(id,L,items,pts){
   const C=GAME.champs[id],K=kitOf(id),ranged=lerp(C.base.rg,L)>300,mu=C.mult,adj=L<=10?mu[3]+(mu[4]-mu[3])*(L-1)/9:L<=20?mu[4]+(mu[5]-mu[4])*(L-10)/10:L<45?mu[5]+(mu[6]-mu[5])*(L-20)/25:mu[6];
   const z=HZ||GAME.zones.filter(z=>z.min<=Math.max(L,30)&&z.max>=Math.min(L,500)&&!/lane/.test(z.id)).at(-1)||GAME.zones.find(z=>z.id==="blue-krugs"),f01=Math.max(0,Math.min(1,(L-z.min)/(z.max-z.min)));
-  const ML=Math.max(z.min,Math.min(z.max,L)),gap=Math.max(0,ML-L),TH=(z.mob[0]+(z.mob[1]-z.mob[0])*f01)*(HZ?SCALE(ML)/SCALE(L):1)*1.05,TA=z.mob[2],TM=z.mob[3],down=HZ?1/1.05**gap:1;
+  const ML=Math.max(z.min,Math.min(z.max,L)),gap=Math.max(0,ML-L),SR=HZ?SCALE(ML)/SCALE(L):1,down=HZ?1/1.05**gap:1,at01=(a,b)=>a+(b-a)*f01;
+  /* Le camp : un gros monstre et des petits. Une famille sur vingt compte une élite, quatre fois plus résistante. */
+  const cp=(z.m||[]).map(m=>({hp:at01(m[1],m[2])*SR,d:at01(m[3],m[4])*SR,ar:m[5],mr:m[6],n:m[7],rt:m[8],mg:m[9],pc:m[10]})),nM=cp.reduce((n,m)=>n+m.n,0)||1,low=cp.length?cp[cp.length-1].hp:0,HT=cp.reduce((n,m)=>n+m.n*m.hp,0)+.15*low,BIG=cp.length?cp[0].hp:0,wA=k=>cp.reduce((n,m)=>n+m.n*m.hp*m[k],0)/Math.max(1,cp.reduce((n,m)=>n+m.n*m.hp,0));
+  const TH=cp.length?HT/nM:z.mob[0],TF=cp.length?(TH+cp.reduce((n,m)=>n+m.n*m.hp*m.hp,0)/cp.reduce((n,m)=>n+m.n*m.hp,0))/2:TH,TA=cp.length?wA("ar"):z.mob[2],TM=cp.length?wA("mr"):z.mob[3],bo=z.b&&{hp:at01(z.b[1],z.b[2])*SR,d:at01(z.b[3],z.b[4])*SR,ar:z.b[5],mr:z.b[6],rt:z.b[8],mg:z.b[9]};
   const B={hp:lerp(C.base.hp,L),ad:lerp(C.base.ad,L),mn:lerp(C.base.mn,L),ar:lerp(C.base.ar,L),mr:lerp(C.base.mr,L),as:C.base.as[0],as1:lerp(C.base.as,L)/C.base.as[0]-1};
   const I={},P=[],add=(k,v)=>{I[k]=(I[k]||0)+v};
   const solo={};
-  for(const it of items){for(const k in it.s)add(k,it.s[k]);const p=IT[it.id],g=SOLO[it.id],twice=g&&solo[g];if(g)solo[g]=1;if(p&&!twice){P.push(p);for(const k in p.f||{})add(k,p.f[k]*(ranged&&it.id==="hubris"?.67:1))}
+  for(const it of items){for(const k in it.s)add(k,it.s[k]);if(FLUX.has(it.id)&&!solo.flux){solo.flux=1;add("mn",360)}const p=it.o?ornn(it.id):IT[it.id],g=SOLO[it.id],twice=g&&solo[g];if(g)solo[g]=1;if(p&&!twice){P.push(p);for(const k in p.f||{})add(k,p.f[k]*(ranged&&it.id==="hubris"?.67:1))}
     const next=[1,20,50,100,150,200,250,300,350,400,450,500].find(b=>b>it.band)||999;if(L>next)for(const k of["ad","ap","hp"])if(it.s[k])add(k,-it.s[k]*(1-1/(1+.12*(L-next)/50)))}
   /* Hors tireurs et champions à critique, seul un quart du critique des objets compte. */
   const crK=/^(draven|ezreal|twitch|zeri|yasuo|yone)$/.test(id)?1:.25;I.cr=(I.cr||0)*crK;
@@ -90,24 +113,26 @@ function simulate(id,L,items,pts){
   /* Seuls les objets qui frappent ont besoin d’être relus à chaque tour. */
   const PX=P.filter(p=>p.fam||p.boom||p.bubble||p.nth||p.sb||p.cl||p.cl2||p.aura||p.burn||p.sp||p.mob||p.ult||p.hurt),PO=P.filter(p=>p.on||p.heal6&&p.heal6.on),PH=P.filter(p=>p.heal6||p.cc),PC=P.filter(p=>p.cv).map(p=>[p,Object.keys(p.cv)]);
   /* talents : effets permanents et déclenchés */
-  const st={},cx={},dx={},ahx={},conv=[],trig=[],magic={},critx={},own={},asd=[];let cover=0,total=0,slow=has("slow")||/^(ahri|aurelion-sol|braum|darius|ezreal|lux|singed|twitch|sion|irelia|galio)$/.test(id);
+  const st={},cx={},dx={},ahx={},conv=[],trig=[],magic={},critx={},own={},asd=[];let cover=0,total=0,z12=0,y12=0,slow=has("slow")||/^(ahri|aurelion-sol|braum|darius|ezreal|lux|singed|twitch|sion|irelia|galio)$/.test(id);
   const A=(k,v)=>{st[k]=(st[k]||0)+v},cnd=[];
   const feed=(k,fx,w)=>{
     for(const f of fx){if(f.on==="n"){(own[k]??=[]).push(f.v*w);continue}
       if(f.on!=="x"){trig.push({f,w});if(f.e.some(e=>e.k==="cc"))slow=true;continue}
       for(const e of f.e)if(e.k==="conv")conv.push([e.to,e.v,w]);else if(e.k==="magic")magic[e.x]="m";else if(e.k==="phys")magic[e.x]="p";else if(e.k==="critx")critx[e.x]=(critx[e.x]||0)+e.p*w;else if(e.k==="asd")asd.push([e.p*w,e.max*w]);else cnd.push([e,f.if,w])}};
-  for(const k in pts){if(k==="root")continue;const p="xyz".indexOf(k[0]),t=C.paths[p]?.talents[+k.slice(1)-1];if(!t||!pts[k]||!t[7])continue;const w=Math.min(1,pts[k]/t[1]);total+=t[7].length+t[8];cover+=t[7].length;
-    if(+k.slice(1)>14)continue;
-    feed(k,t[7],w)}
+  for(const k in pts){if(k==="root"){feed(k,rootFx(id,C.root),pts.root/10);continue}const p="xyz".indexOf(k[0]),t=C.paths[p]?.talents[+k.slice(1)-1];if(!t||!pts[k]||!t[7])continue;const w=Math.min(1,tcost(t,pts[k])/tcost(t,t[1]));total+=t[7].length+t[8];cover+=t[7].length;
+    feed(k,+k.slice(1)>14?summitFx(id,t):t[7],w);const ex=EXTRA[id+" "+k];if(ex)feed(k,ex,w);if(k==="z12"&&id==="aurelion-sol")z12=w;if(k==="y12"&&id==="kayn")y12=w}
+  const cbo=n=>id==="twitch"&&(C.combos||[]).some(c=>c[0]===n&&(COMBO?COMBO===c:comboOn(C,pts,c)));const TWC=id==="twitch"?["Mèche de spores","Transfusion","Rail de chasse","Éclat d'acier"].map(cbo):[];
   for(const c of C.combos||[])if(COMBO?COMBO===c:comboOn(C,pts,c))feed("",c[2].filter(f=>f.on!=="n"),1);
-  let shieldUp=0,uses={},DPS=0,kills=.3,atk=1,out={},hsr=0,stars=0,pot=0,mRaw=0,qK=.5,on0=0,room=1,lag=0;const LG=LAG[id]||{},lagOf=k=>LG[k]??.25;
+  let shieldUp=0,uses={},DPS=0,kills=.3,atk=1,out={},hsr=0,stars=0,ONE=0,PST=3,pot=0,mRaw=0,qK=.5,on0=0,room=1,lag=0;const W0=CHAUD&&CHAUD.id===id&&CHAUD.L===L&&CHAUD.z===z?CHAUD:null;if(W0)({uses,DPS,ONE,kills,atk,hsr,stars,qK,on0,room,lag}=W0);const LG=LAG[id]||{},lagOf=k=>LG[k]??.25;
   const prob=c=>{if(!c)return 1;switch(c[0]){case"cc":return slow?.45:.15;case"slow":return slow?.65:.15;case"elite":return .12;case"low":return Math.min(1,c[1]/100);case"high":return 1-c[1]/100;case"shield":return shieldUp;case"used":return Math.min(1,(uses[c[1]]||.08)*c[2]);case"near":return ranged?.6:.9;case"mark":return .5;case"dot":return .7;case"myhigh":return .75;case"mylow":return .2;default:return .5}};
   const rank=k=>{const i=k==="R"?3:C.order.indexOf(k);return RANK[i].filter(x=>x<=L).length};
+  /* Durée d’un camp : tout le groupe à la fois, ou le gros monstre seul si c’est plus long. */
+  const camp=()=>Math.max(HT/Math.max(150,DPS||2000),BIG/Math.max(80,ONE||900));
   /* point fixe : les délais dépendent des coups, qui dépendent des délais */
   for(let it=0,calm=0;it<40;it++){
     const was=DPS;
     /* Durée du combat contre une famille et du trajet suivant : c’est ce qui dit combien de temps un cumul reste actif. */
-    const F=Math.max(1.5,fam*TH/Math.max(300,DPS||2000)),tf=WALK*zw(z)*legs((lerp(C.base.ms,L)+(I.ms||0))*(1+(I.mp||0))),held=d=>Math.max(0,Math.min(1,(d+1.5-tf)/3)),ramp=(t,d)=>held(d)+(1-held(d))*(F<=t?F/(2*t):1-t/(2*F)),full=(t,d)=>held(d)+(1-held(d))*Math.max(0,1-t/F);
+    const F=Math.max(1.5,Math.min(60,camp())),tf=WALK*zw(z)*legs((lerp(C.base.ms,L)+(I.ms||0))*(1+(I.mp||0))),held=d=>Math.max(0,Math.min(1,(d+1.5-tf)/3)),ramp=(t,d)=>held(d)+(1-held(d))*(F<=t?F/(2*t):1-t/(2*F)),full=(t,d)=>held(d)+(1-held(d))*Math.max(0,1-t/F);
     const on5=(k,d)=>Math.min(1,(uses[k]||0)*d),cc=[...(CCS[id]||"")].reduce((n,k)=>n+(uses[k]||0),0),imm=[...(IMM[id]||"")].reduce((n,k)=>n+(uses[k]||0),0),hUp=t=>Math.min(1,hsr*t);
     const q={...st},bf={},D={},CX={},AH={},nx={};let shA=[],shM=[],exec=0;
     for(const[e,c,w]of cnd){const v=e.v*w*prob(c);if(e.s==="d")D[e.x]=(D[e.x]||0)+v;else if(e.s==="cx")CX[e.x]=(CX[e.x]||0)+v;else if(e.s==="ah"&&e.x)AH[e.x]=(AH[e.x]||0)+v;else q[e.s]=(q[e.s]||0)+v}
@@ -116,7 +141,7 @@ function simulate(id,L,items,pts){
       if(f.every)r/=f.every;if(f.if)r*=prob(f.if);if(f.per)r=Math.min(r,T3/f.per);if(f.cd)r=r>0?1/(f.cd+1/r):0;return r};
     const dmg=[],hitE=[],cdr={};let shRate=0,procs=0,extraAtk=0,healV={},heals=[];
     for(const{f,w}of trig){const r=ev(f);if(!r)continue;for(const e0 of f.e){const e=e0.n>1?{...e0,n:1+(e0.n-1)*(T3-1)/1.2}:e0,R=r*/* un effet qui dure s’arrête avec le combat */(e.r>1?Math.max(1,Math.min(e.r,F/.6)):1)*(e.k==="burn"?Math.min(1,F/(e.T||3)):1)*(f.on[0].toLowerCase()==="k"&&(e.k==="dmg"||e.k==="burn"||e.k==="hit")?.45:1);switch(e.k){
-      case"dmg":dmg.push([e.v,e.t,R*(e.n||1)*w,"S",(/[uh]/.test(f.on)?lagOf(f.x):.2)+(e.r>1?Math.max(0,Math.min(e.r,F/.6)-1)*.3:0),f]);break;case"burn":dmg.push([e.v,e.t,Math.min(R*(e.n||1),T3/e.T)*w,"dot",(/[uh]/.test(f.on)?lagOf(f.x):.2)+Math.min(F,e.T)/2,f]);break;case"hit":hitE.push(R*e.p*(e.n||1)*w);break;case"proc":procs+=R*(e.n||1);break;
+      case"dmg":dmg.push([e.v,e.t,R*(e.n||1)*w,"S",(/[uh]/.test(f.on)?lagOf(f.x):.2)+(e.r>1?Math.max(0,Math.min(e.r,F/.6)-1)*.3:0),f,e.n||1]);break;case"burn":dmg.push([e.v,e.t,Math.min(R*(e.n||1),T3/e.T)*w,"dot",(/[uh]/.test(f.on)?lagOf(f.x):.2)+Math.min(F,e.T)/2,f,e.n||1]);break;case"hit":hitE.push(R*e.p*(e.n||1)*w);break;case"proc":procs+=R*(e.n||1);break;
       case"buff":{const up=e.T>1e5?e.st*.95:Math.min(e.st,R*e.T),v=e.v*w*up;if(e.s==="d")D[e.x]=(D[e.x]||0)+v;else if(e.s==="ah"&&e.x)AH[e.x]=(AH[e.x]||0)+v;else q[e.s]=(q[e.s]||0)+v;break}
       case"stat":q[e.s]=(q[e.s]||0)+e.v*w*.5;break;case"next":nx[e.x]=(nx[e.x]||0)+e.p*w*Math.min(1,R/Math.max(.05,e.x==="A"?atk:uses[e.x]||.05));break;
       case"cdr":for(const x of e.x==="*"?["Q","W","E"]:[e.x])(cdr[x]??=[0,0])[e.pct?1:0]+=R*e.v*w;break;case"shield":shRate+=r;healV.s=1;heals.push([e.v,r*w]);break;case"heal":heals.push([e.v,r*w]);break;case"atk":extraAtk+=r*w;break;
@@ -130,30 +155,30 @@ function simulate(id,L,items,pts){
     let ar=(B.ar+(I.ar||0)*(1+S("resx")))*(1+(q.ar||0)+S("arx")),mr=(B.mr+(I.mr||0)*(1+S("resx")))*(1+(q.mr||0)+S("mrx")),ad=(B.ad+(I.ad||0))*(1+(q.ad||0)+S("adx")),ap=((I.ap||0)+fAp)*(1+(q.ap||0)+S("apx"));
     if(id==="garen"&&rank("W")){ar+=27;mr+=27}if(id==="braum"&&rank("W")){const u=on5("W",3),b=15+5*rank("W");ar+=u*(b+.36*(I.ar||0));mr+=u*(b+.36*(I.mr||0))}if(id==="singed"&&rank("R")){const u=on5("R",25),b=30*rank("R")-5;ar+=u*b;mr+=u*b}
     if(P.some(p=>p.hemo)&&(I.ls||0)+(I.ov||0)+(q.ls||0)+(q.ov||0)>=.3)H+=500;
-    const V=()=>({A:ad,AB:Math.max(0,ad-B.ad),A0:B.ad,P:ap,H,HB:Math.max(0,H-B.hp),MM:H*.3,R:ar,RB:Math.max(0,ar-B.ar),M:Math.max(0,mr-B.mr*.0),N:MN,NI:I.mn||0,S:H*.12,L:H*.02,E:(I.le||0)+S("le"),TH,TM:TH*.45,TC:TH*.55});
+    const V=()=>({A:ad,AB:Math.max(0,ad-B.ad),A0:B.ad,P:ap,H,HB:Math.max(0,H-B.hp),MM:H*.3,R:ar,RB:Math.max(0,ar-B.ar),M:Math.max(0,mr-B.mr*.0),N:MN,NI:I.mn||0,S:H*.12,L:H*.02,E:(I.le||0)+S("le"),TH:TF,TM:TF*.45,TC:TF*.55});
     const ev2=(v,s)=>{let t=0;for(const k in v)t+=v[k]*(s[k]||0);return t};
     let s=V();for(const[p,ks]of PC)for(const to of ks){const x=ev2(p.cv[to],s);if(to==="ad")ad+=x;else if(to==="ap")ap+=x*(1+S("apx"));else H+=x}
     s=V();let dA=0,dP=0;for(const[to,v,w]of conv){const x=ev2(v,s)*w;if(to==="ad")dA+=x;else dP+=x}ad+=dA;ap+=dP;
-    let cr=(I.cr||0)+(q.cr||0)+crK*Math.min(.3,S("crHB")*(H-B.hp)),cd=2+(I.cd||0)+(q.cd||0)+(I.cr||0)*S("cdc");if(id==="yasuo"||id==="yone"){cr*=2;cd-=.1;if(cr>1)ad+=50*(cr-1)}if(has("ie")&&cr>1)cd+=2*Math.min(1,(id==="yasuo"||id==="yone"?0:cr-1));cr=Math.min(1,cr);
-    const bas=B.as1+(I.as||0)+(q.as||0)+S("as")+(id==="ezreal"?.5*ramp(5/Math.max(.2,hitsS),6):id==="irelia"?4*(.1+.15*lv)*ramp(4/Math.max(.2,allUse),6):id==="locke"&&rank("W")?(.4+.3*lv)*on5("W",5):id==="zeri"?.3*on5("R",5):0);let as=B.as*(1+bas);
+    let cr=(I.cr||0)+(q.cr||0)+(id==="twitch"?(own.x3?.[0]||0)*Math.max(0,Math.min(1,(PST-2)/4)):0)+crK*Math.min(.3,S("crHB")*(H-B.hp)),cd=2+(I.cd||0)+(q.cd||0)+(I.cr||0)*S("cdc");if(id==="yasuo"||id==="yone"){cr*=2;cd-=.1;if(cr>1)ad+=50*(cr-1)}if(has("ie")&&cr>1)cd+=2*Math.min(1,(id==="yasuo"||id==="yone"?0:cr-1));cr=Math.min(1,cr);
+    const bas=B.as1+(I.as||0)+(q.as||0)+S("as")+(id==="ezreal"?.5*ramp(5/Math.max(.2,hitsS),6):id==="irelia"?4*(.1+.15*lv)*ramp(4/Math.max(.2,allUse),6):id==="locke"&&rank("W")?(.4+.3*lv)*on5("W",5):id==="zeri"?.3*on5("R",5):id==="twitch"?(own.x9?.[0]||0)*on5("W",3):0);let as=B.as*(1+bas);
     const qr=k=>C.spells[k]?.as?.[Math.max(0,rank(k)-1)]||0;if(id==="twitch")as+=B.as*qr("Q")*Math.min(1,(uses.Q||0)*(6+(own.x4?.[0]||0)));if(id==="draven")as+=B.as*qr("W")*.7;if(id==="lulu")as+=B.as*qr("W")*.2;if(id==="galio")as+=B.as*.2;
     if(id==="zeri"){if(as>1.5){ad+=(as-1.5)*40;as=1.5}}else if(as>2)as=2+(as-2)/2;
-    if(id==="twitch")ad+=(C.spells.R.ad[Math.max(0,rank("R")-1)]||0)*Math.min(1,(uses.R||0)*6);if(id==="darius")ad+=60;if(id==="singed")ap+=(rank("R")?30*rank("R")-5:0)*on5("R",25);
+    if(id==="twitch")ad+=(C.spells.R.ad[Math.max(0,rank("R")-1)]||0)*Math.min(1,(uses.R||0)*6);if(id==="darius")ad+=60*full(5/Math.max(.5,atk+hitsS/T3),5);if(id==="singed")ap+=(rank("R")?30*rank("R")-5:0)*on5("R",25);
     s=V();
     /* résistances et amplifications */
     if(id==="sion")shA.push(1-.25*on5("E",4)/T3);if(id==="aurelion-sol")exec=Math.max(exec,25/TH);if(id==="locke")exec=Math.max(exec,.11*on5("R",5));
     const mit=(res,sh,flat,pct,fl2)=>{let r=res*sh-flat;if(r>0)r*=1-Math.min(.8,pct);const ex=Math.max(0,fl2-Math.max(0,r));r=Math.max(r>0?0:r,r-fl2);return(r>=0?100/(100+r):2-100/(100-r))*(1+.0015*ex)};
-    const RA=mit(TA,shA.reduce((a,b)=>a*b,1)*(1-S("shA")),S("shF"),1-(1-(I.pa||0))*(1-(q.pa||0))*(1-S("pa"))*(1-(id==="darius"&&rank("E")?.15+.05*rank("E"):0)),(I.le||0)+(q.le||0)+S("le")),RM=mit(TM,shM.reduce((a,b)=>a*b,1)*(1-S("shM")),S("shF"),1-(1-(I.pm||0))*(1-(q.pm||0))*(1-S("pm")),I.pf||0);
+    const RA=mit(TA,shA.reduce((a,b)=>a*b,1)*(1-S("shA")),S("shF"),1-(1-(I.pa||0))*(1-(q.pa||0))*(1-S("pa"))*(1-(id==="darius"&&rank("E")?.15+.05*rank("E"):id==="twitch"?(own.x12?.[0]||0)*on5("R",6):0)),(I.le||0)+(q.le||0)+S("le")+y12*1.2*s.AB/100),RM=mit(TM,shM.reduce((a,b)=>a*b,1)*(1-S("shM")),S("shF"),1-(1-(I.pm||0))*(1-(q.pm||0))*(1-S("pm")),I.pf||0);
     let all=down*(1+(q.dd||0))*(1+S("amp"))*(1+exec)*(1+S("heal5")*hUp(5))*(1+PH.reduce((n,p)=>n+(p.cc==="amp"?.07:0),0)*Math.min(1,imm*5))*(1+S("far")*(FAR.test(id)?.07:.01));for(const[p,m]of asd)all*=1+Math.min(m,p*bas);
     const ty=(t)=>{if(t==="a")t=ap>s.AB?"m":"p";return t==="p"?RA*(1+S("ampP")):t==="m"?RM*(1+S("ampM")):1};
     const cS=mu[0]*adj*(1+(q.dS||0))*(1+S("ampS")),cA=mu[1]*adj,cI=mu[2]*adj*(1+(q.dI||0));
     /* Dégâts perdus quand un coup dépasse les PV qui restent au monstre : un coup qui vaut deux fois ses PV n’en utilise que la moitié. */
     const eff=v=>{const y=v*all/TH;return y<2?1/(1+y/2):1/y};
-    out={};let late=0;const hitK={};const put=(k,v,d)=>{out[k]=(out[k]||0)+v*all;late+=v*all*(d??(k==="attaques"||k==="objets"?.2:lagOf(k)))};let sum=0;
+    out={};let late=0,solo1=0;const hitK={};const put=(k,v,d,n=1)=>{out[k]=(out[k]||0)+v*all;solo1+=n?v*all/n:0;late+=v*all*(d??(k==="attaques"||k==="objets"?.2:lagOf(k)))};let sum=0;
     /* sorts */
     const nu={};let tot=0;mRaw=id==="singed"?13:0;let busy=0,shieldRate=shRate;
     for(const k of"QWER"){const sp=C.spells[k],rk=rank(k);if(!sp||!rk)continue;const g=i=>(a,j=rk-1)=>a?a[Math.min(j,a.length-1)]:0,at=g();
-      let h=(I.ah||0)+(q.ah||0)+(AH[k]||0)+(k==="R"?S("ahR"):S("ahQ"))+S("ahAD")*s.AB,c=sp.cd?at(sp.cd):1;if((id==="yasuo"||id==="yone")&&k==="Q"){c=Math.max(1.33,c*(1-Math.min(.67,bas*.6)));h=0}if(id==="yone"&&k==="W"){c=Math.max(6,c*(1-Math.min(.57,bas*.6)));h=0}if(id==="yasuo"&&k==="E"){c=Math.max(.6,(11-rk)/(fam*.6));h=0}if(id==="aurelion-sol"&&k==="W")c+=3*(1+h/100);if(id==="singed"&&k==="Q")c=1;
+      let h=(I.ah||0)+(q.ah||0)+(z12?Math.min(4.8,MN/400*.3)*z12:0)+(AH[k]||0)+(k==="R"?S("ahR"):S("ahQ"))+S("ahAD")*s.AB,c=sp.cd?at(sp.cd):1;if((id==="yasuo"||id==="yone")&&k==="Q"){c=Math.max(1.33,c*(1-Math.min(.67,bas*.6)));h=0}if(id==="yone"&&k==="W"){c=Math.max(6,c*(1-Math.min(.57,bas*.6)));h=0}if(id==="yasuo"&&k==="E"){c=Math.max(.6,(11-rk)/(fam*.6));h=0}if(id==="aurelion-sol"&&k==="W")c+=3*(1+h/100);if(id==="singed"&&k==="Q")c=1;
       c=Math.max(.4,c*(1+(CX[k]||0))/(1+h/100));const cc=cdr[k]||[0,0];let speed=1+cc[0]+cc[1]*c*.5;if(k!=="R"&&has("nav"))speed+=atk*.15*c*.5;if(k==="R")speed+=kills*S("arc")*c*.5;if(id==="ezreal")speed+=1.5*(uses.Q||0);if(id==="locke"&&k==="E")speed+=Math.min(1,kills*.5)*c/10;if(id==="zeri"&&k==="E")speed+=atk*(.5+cr);if(id==="katarina")speed+=kills*1.65+(k==="E"?(uses.Q||0)+(uses.W||0):0)*c*.8;if(id==="darius"&&k==="W")speed+=kills*c*.2;if(id==="twitch"&&k==="Q")speed+=atk*cr*(own.x6?.[0]||0);
       /* Les délais courent aussi pendant la marche : un sort est souvent prêt au début du combat. */
       let u=Math.min(speed*(F+lag+tf)/(c*F),speed/c+1/F);/* Irelia garde son Q pour achever un monstre ou dépenser une marque du E ou du R. */if(id==="irelia"&&k==="Q")u=.25/c+.5/F+kills*Math.min(.75,qK)+(uses.E||0)*1.4+(uses.R||0)*T3;
@@ -161,9 +186,9 @@ function simulate(id,L,items,pts){
       if(sp.g.some(x=>x.t==="s"))shieldRate+=u;
       sp.g.forEach((G,gi)=>{if(G.t==="s")return;if(id==="ezreal"&&k==="R"&&gi===0)return;if(id==="locke"&&k==="Q"&&(gi===1||gi===2))return;if(id==="draven"&&k==="Q")return;if(id==="zeri"&&k==="Q")return;
         const r={};for(const x in G.r)r[x]=at(G.r[x]);let v=at(G.b)+ev2(r,s),t=G.t,hits=((K.h||{})[k]||1),n=((K.n||{})[k]||1)*((K.m||{})[k]||1);if(magic[k]&&t!=="t")t=magic[k];
-        if(id==="garen"&&k==="E")hits+=Math.floor(bas/.25);if(id==="twitch"&&k==="E"&&gi>0)hits*=5.5;if(id==="lulu"&&k==="Q"&&gi===1)n=1.3;if(id==="singed"&&k==="Q")n=1.9;if(id==="darius"&&k==="R")v*=2;if(id==="ezreal"&&k==="W")n=1;if(id==="ahri"&&k==="W")v*=1.2;if(id==="yasuo"&&k==="E")v*=1+ramp(4/Math.max(.3,u),5);
+        if(id==="garen"&&k==="E")hits+=Math.floor(bas/.25);if(id==="twitch"&&k==="E"&&gi>0)hits*=PST;if(id==="lulu"&&k==="Q"&&gi===1)n=1.3;if(id==="singed"&&k==="Q")n=1.9;if(id==="darius"&&k==="R")v*=2;if(id==="ezreal"&&k==="W")n=1;if(id==="ahri"&&k==="W")v*=1.2;if(id==="yasuo"&&k==="E")v*=1+ramp(4/Math.max(.3,u),5);
         let cm=1;const px=(critx[k]||0)+(critx["*"]||0);if((id==="yasuo"||id==="yone")&&k==="Q")cm=1+cr*(cd-1)*.85;else if(id==="garen"&&k==="E")cm=1+cr*(cd-1)*Math.max(.3,px);else if(px)cm=1+cr*(cd-1)*px;
-        const one=v*hits*cm*cS*(1+(D[k]||0))*(1+(nx[k]||0)),w=ty(t)+(G.dup?RM:0);hitK[k]=(hitK[k]||0)+one*w*all;put(k,one*w*u*n*eff(one*w))})}
+        const one=v*hits*cm*cS*(1+(D[k]||0))*(1+(nx[k]||0)),w=ty(t)+(G.dup?RM:0);hitK[k]=(hitK[k]||0)+one*w*all;put(k,one*w*u*n*eff(one*w),undefined,n)})}
     uses=nu;
     /* Une compétence à la fois, avec une demi-seconde au moins entre deux. */
     room=Math.min(1,.95/Math.max(.01,tot));
@@ -172,48 +197,49 @@ function simulate(id,L,items,pts){
     /* passifs de champion */
     stars=id==="aurelion-sol"?1.3*(1+(nu.W?Math.min(.85,3*nu.W):0)):0;
     const PV=(a,b)=>(a+(b/1.0998-a)*lv);
-    if(id==="aurelion-sol"){const wu=nu.W?Math.min(.85,3*nu.W):0;put("P",(PV(12,131)+5*rank("W")+.25*ap)*.571*2.3*(1+wu*1.8)*cS*RM)}
-    if(id==="braum")put("P",PV(26,215)*atk*.32*cS*RM);if(id==="darius")put("P",(PV(3.3,8.2)+.063*s.AB)*2.5*5/1.25*1.5*.75*cS*RA);
-    if(id==="galio")put("P",(PV(15,126)+ad+.4*ap+.6*Math.max(0,mr-B.mr))*Math.min(atk,.2+.6*(nu.Q||0)+.6*(nu.E||0))*1.8*cS*RM);
-    if(id==="katarina")put("P",((L<20?68+237*(L-1)/19:L<45?275+(L-20)*12:612)+ap+.6*s.AB)*((nu.Q||0)+(nu.W||0))*.85*T3*cS*RM);
+    if(id==="aurelion-sol"){const wu=nu.W?Math.min(.85,3*nu.W):0;put("P",(PV(12,131)+5*rank("W")+.25*ap)*.571*2.3*(1+wu*1.8)*cS*RM,undefined,2.3)}
+    if(id==="braum")put("P",PV(26,215)*atk*.32*cS*RM);if(id==="darius")put("P",(PV(3.3,8.2)+.063*s.AB)*2.5*5/1.25*1.5*ramp(5/Math.max(.5,atk+hitsS/T3),0)*cS*RA,undefined,1.5);
+    if(id==="galio")put("P",(PV(15,126)+ad+.4*ap+.6*Math.max(0,mr-B.mr))*Math.min(atk,.2+.6*(nu.Q||0)+.6*(nu.E||0))*1.8*cS*RM,undefined,1.8);
+    if(id==="katarina")put("P",((L<20?68+237*(L-1)/19:L<45?275+(L-20)*12:612)+ap+.6*s.AB)*((nu.Q||0)+(nu.W||0))*.85*T3*cS*RM,undefined,T3);
     if(id==="lux")put("P",(PV(30,219)+.35*ap)*Math.min(atk,(nu.Q||0)*1.6+(nu.E||0)*T3+(nu.R||0)*T3)*cS*RM);
-    if(id==="twitch")put("P",(PV(1,5.48)+.03*ap)*5*1.6*mu[0]*adj*(1+(q.dt||0)));
+    if(id==="twitch")put("P",(PV(1,5.48)+.03*ap)*PST*.75*T3*.8*mu[0]*adj*(1+(q.dt||0)),undefined,T3*.8);
     /* attaques */
     let a=as*Math.max(.35,1-busy)*(ranged?.92:.85)*(id==="singed"?.35:id==="aurelion-sol"?.55:1)+extraAtk*.5;atk=a;const crA=1+cr*(cd-1),amA=(1+(q.dA||0))*(1+(nx.A||0))*(1+S("ampA"));
     let av=ad,at0=magic.A||"p";if(id==="zeri"){const G=C.spells.Q.g[0],rk=rank("Q")-1;av=G.b[rk]+G.r.A[rk]*ad;const batt=a*.1+Math.min(1,tf*515/4000)/F;a=Math.max(.2,a-batt);atk=a;put("P",(75+85*lv+1.1*ap+Math.min(300,(.01+.1*lv)*TH))*batt*cS*RM);
-      const eu=Math.min(1,(nu.E||0)*5),er=Math.max(0,rank("E")-1);put("E",eu*a*cA*(av*(.8+.05*er)*(T3-1)*.6*crA*RA+(22+2*er+.2*ap)*crA*RM));put("R",on5("R",5)*a*.4*ad*(1+cr*.4)*(T3-1)*cA*RA)}
+      const eu=Math.min(1,(nu.E||0)*5),er=Math.max(0,rank("E")-1);put("E",eu*a*cA*(av*(.8+.05*er)*(T3-1)*.6*crA*RA+(22+2*er+.2*ap)*crA*RM),undefined,3);put("R",on5("R",5)*a*.4*ad*(1+cr*.4)*(T3-1)*cA*RA,undefined,0)}
     if(id==="draven"){const G=C.spells.Q.g[0],rk=Math.max(0,rank("Q")-1);av+=(G.b[rk]+G.r.AB[rk]*s.AB)*.8*(1+(D.Q||0))}
     let auto=av*crA*a*cA*amA*ty(at0);if(id==="yone")auto=av*crA*a*cA*amA*(.75*RA+.25*RM);const ef=eff(auto/Math.max(.1,a)+(on0*cI));auto*=ef;put("attaques",auto);
-    if(id==="twitch"&&nu.R)put("attaques",auto*Math.min(1,nu.R*6)*.6);
+    if(id==="twitch"&&nu.R)put("attaques",auto*Math.min(1,nu.R*6)*.6,undefined,0);
     let extra=0;if(id==="irelia")extra=PV(10,67)+.2*s.AB;if(id==="locke")extra=(PV(5,44)+.1*ap)*1.4;if(id==="lulu")extra=3*(PV(5,43)+.05*ap);const fe=id==="irelia"?full(4/Math.max(.2,allUse),6):1;if(extra)put("P",extra*fe*(a+(id==="irelia"?(nu.Q||0)+S("bolt")*(T3-1)*a/.4:0))*cS*RM);
     if(id==="yone"){let g=(out.attaques||0)+(out.Q||0)+(out.W||0)+(out.R||0);out.E=(out.E||0)+g*Math.min(1,(nu.E||0)*5)*(.225+.025*rank("E"))*.4}
     if(id==="kayn"&&form==="y"){const g=(out.attaques||0)+(out.Q||0)+(out.W||0)+(out.R||0);out.P=(out.P||0)+g*(.2+.2*lv)*Math.min(1,3/F)*RM/RA}
     /* objets et talents à l'impact */
     let on=0;for(const p of PO)if(p.heal6&&p.heal6.on)on+=p.heal6.on*hUp(6)*RM;for(const p of PO)if(p.on){let v=p.on[0]+ev2(p.on[1],s);if(p.cap)v=Math.min(v,p.cap);on+=v*(ranged&&p.on[3]?p.on[3]:1)*ty(p.on[2])}
     on0=on;const kh=K.hit?(nu[K.hit]||0)*1:0,rep=1+S("rep"),bolts=S("bolt")*(T3-1),n1=a*rep+kh+(has("sbHit")?Math.min(a,allUse,.6):0);
-    put("objets",on*eff(on*cI+ad*cA*RA)*(n1+(has("sec")?a/6*1.2:0)+(bolts?a*(T3-1):0))*cI);if(id==="twitch")put("objets",on*a*on5("R",6)*.6*(T3-1)*cI);if(id==="katarina"&&nu.R)put("objets",on*15*T3*(.2+.05*rank("R"))*nu.R*cI);if(bolts)put("objets",ad*S("bolt")*(T3-1)*a*crA*cI*RA);
+    put("objets",on*eff(on*cI+ad*cA*RA)*n1*cI);if(has("sec")||bolts)put("objets",on*eff(on*cI+ad*cA*RA)*((has("sec")?a/6*1.2:0)+(bolts?a*(T3-1):0))*cI,undefined,0);if(id==="twitch")put("objets",on*a*on5("R",6)*.6*(T3-1)*cI,undefined,0);if(id==="katarina"&&nu.R)put("objets",on*15*T3*(.2+.05*rank("R"))*nu.R*cI,undefined,T3);if(bolts)put("objets",ad*S("bolt")*(T3-1)*a*crA*cI*RA,undefined,0);
     /* Part des monstres que le Q d’Irelia peut achever : elle suit les dégâts du Q et des effets à l’impact, calée sur des compteurs réels. */
     if(id==="irelia"&&nu.Q)qK=(qK+QK*((out.Q||0)/nu.Q+(on*cI+(PV(10,67)+.2*s.AB)*full(4/Math.max(.2,allUse),6)*cS*RM)*all)/TH)/2;
     const hit=hitE.reduce((x,y)=>x+y,0);put("talents",on*hit*TAL*cI);
-    const cp=(v,c)=>c?Math.min(c,v):v;for(const p of PX){if(p.fam)put("objets",(p.fam[0]+ev2(p.fam[1],s))/Math.max(F,10)*ty(p.fam[2])*cI);if(p.boom)put("objets",(p.boom[0]+ev2(p.boom[1],s))*kills*(T3-1)*ty(p.boom[2])*cI);if(p.bubble)put("objets",p.bubble*Math.min(hsr,1/8)*RM*cI);
-      if(p.nth)put("objets",cp(p.nth[1]+ev2(p.nth[2],s),p.nthCap)*(p.en?(p.en>1?a*p.en/100:0)+Math.min(1,tf*515/2400)/F:a*rep/p.nth[0])*p.nth[4]*(ranged?p.nth[5]:1)*ty(p.nth[3])*cI);if(p.sb)put("objets",cp(p.sb[0]+ev2(p.sb[1],s),p.sbCap&&p.sbCap+1.0*s.A0)*Math.min(a+kh,Object.values(nu).reduce((x,y)=>x+y,0),.6)*ty(p.sb[2])*cI);
-      if(p.cl)put("objets",ad*p.cl*(ranged?.5:1)*1.2*(a+kh)*cI*RA);if(p.cl2)put("objets",H*p.cl2*(ranged?.5:1)*1*(a+kh)*cI*RA);if(p.aura)put("objets",(p.aura[0]+ev2(p.aura[1],s))*T3*.85*ty(p.aura[2])*cI);
-      if(p.burn){let v=p.burn[0]+ev2(p.burn[1],s);if(p.cap)v=Math.min(v,p.cap);put("objets",v*Math.min(T3,(hitsS+procs+(id==="aurelion-sol"?1:0))*3)*(1+(q.dt||0))*ty(p.burn[2])*cI)}
-      if(p.sp)put("objets",cp((p.sp[1]+ev2(p.sp[2],s))*(ranged&&p.spR||1),p.spCap)*(p.sp[4]||1)/(p.sp[0]*(1+(q.ci||0))+1.5)*ty(p.sp[3])*cI);if(p.mob)put("objets",(p.mob[0]+ev2(p.mob[1],s))*Math.max(kills,.2)*ty(p.mob[2])*cI);if(p.ult)put("objets",(p.ult[0]+ev2(p.ult[1],s))*(nu.R||0)*T3*ty(p.ult[2])*cI);if(p.hurt)put("objets",(p.hurt[0]+ev2(p.hurt[1],s))*1.3*ty(p.hurt[2])*cI)}
+    const capv=(v,c)=>c?Math.min(c,v):v;for(const p of PX){if(p.fam)put("objets",(p.fam[0]+ev2(p.fam[1],s))/Math.max(F,10)*ty(p.fam[2])*cI);if(p.boom)put("objets",(p.boom[0]+ev2(p.boom[1],s))*kills*(T3-1)*ty(p.boom[2])*cI,undefined,0);if(p.bubble)put("objets",p.bubble*Math.min(hsr,1/8)*RM*cI);
+      if(p.nth)put("objets",capv(p.nth[1]+ev2(p.nth[2],s),p.nthCap)*(p.en?(p.en>1?a*p.en/100:0)+Math.min(1,tf*515/2400)/F:a*rep/p.nth[0])*p.nth[4]*(ranged?p.nth[5]:1)*ty(p.nth[3])*cI,undefined,p.nth[4]);if(p.sb)put("objets",capv(p.sb[0]+ev2(p.sb[1],s),p.sbCap&&p.sbCap+1.0*s.A0)*Math.min(a+kh,Object.values(nu).reduce((x,y)=>x+y,0),.6)*ty(p.sb[2])*cI);
+      if(p.cl)put("objets",ad*p.cl*(ranged?.5:1)*1.2*(a+kh)*cI*RA,undefined,0);if(p.cl2)put("objets",H*p.cl2*(ranged?.5:1)*1*(a+kh)*cI*RA,undefined,0);if(p.aura)put("objets",(p.aura[0]+ev2(p.aura[1],s))*T3*.85*ty(p.aura[2])*cI,undefined,T3);
+      if(p.burn){let v=p.burn[0]+ev2(p.burn[1],s);if(p.cap)v=Math.min(v,p.cap);put("objets",v*Math.min(T3,(hitsS+procs+(id==="aurelion-sol"?1:0))*3)*(1+(q.dt||0))*ty(p.burn[2])*cI,undefined,T3)}
+      if(p.sp)put("objets",capv((p.sp[1]+ev2(p.sp[2],s))*(ranged&&p.spR||1),p.spCap)*(p.sp[4]||1)/(p.sp[0]*(1+(q.ci||0))+1.5)*ty(p.sp[3])*cI,undefined,p.sp[4]||1);if(p.mob)put("objets",(p.mob[0]+ev2(p.mob[1],s))*Math.max(kills,.2)*ty(p.mob[2])*cI);if(p.ult)put("objets",(p.ult[0]+ev2(p.ult[1],s))*(nu.R||0)*T3*ty(p.ult[2])*cI,undefined,T3);if(p.hurt)put("objets",(p.hurt[0]+ev2(p.hurt[1],s))*1.3*ty(p.hurt[2])*cI)}
     if(has("bleed"))put("objets",auto*cr*S("bleed"));if(has("mor"))out.objets=(out.objets||0)+S("mor")*[..."QWER"].reduce((x,k)=>x+(C.spells[k].g.some(G=>G.t==="m")?out[k]||0:0),0);
     /* dégâts propres des talents */
-    for(const[v,t,r,k,d,f]of dmg){const o=ev2(v,s)*TAL*cS*(k==="dot"?1+(q.dt||0):1)*ty(t);if(f.on==="h"||f.on==="u")hitK[f.x]=(hitK[f.x]||0)+o*all*(f.every?1/f.every:1);put("talents",o*r*eff(o),d)}
-    if(id==="twitch"){const o=k=>own[k]?.[0]||0,tox=ap+.3*B.ad,ea=ad*crA*cA*amA*RA,e=nu.E||0;
-      put("talents",auto*(o("x1")/3+o("x8")*.6)+o("x2")*ad*5.5*e*1.5*mu[0]*adj*RA+o("x5")*ad*a/3*1.3*mu[0]*adj*RA+o("x11")*ad*e*1.7*1.5*mu[0]*adj*RA,1.5);
-      const m=mu[0]*adj*RM;put("talents",(o("y1")*5.5*e*1.5+o("y3")*a*.6+o("y4")*(nu.W||0)*T3+o("y5")*(nu.W||0)*3*T3+o("y6")*e*2*1.5+o("y11")*e*1.7+o("y14")*(nu.W||0)*1.7)*tox*m*(1+o("y7")*.5+o("y8")*.7+o("y9")*.3),2.5)}
-    sum=0;for(const k in out)sum+=out[k];lag=sum?late/sum:0;DPS=it<3?sum:(DPS+sum)/2;kills=Math.min(1.6,1/(TH/Math.max(1,DPS)+.7));out.shieldRate=shieldRate;hsr=(KITHS[id]?KITHS[id](nu)||0:id==="ahri"?kills/9:0)+shRate+heals.reduce((n,h)=>n+h[1],0);shieldUp=Math.min(.8,shieldRate*2.5);
+    for(const[v,t,r,k,d,f,m=1]of dmg){const o=ev2(v,s)*TAL*cS*(k==="dot"?1+(q.dt||0):1)*ty(t);if(f.on==="h"||f.on==="u")hitK[f.x]=(hitK[f.x]||0)+o*all*(f.every?1/f.every:1);put("talents",o*r*eff(o),d,m)}
+    if(id==="twitch"){const o=k=>own[k]?.[0]||0,tox=ap+.3*B.ad,ea=ad*crA*cA*amA*RA,e=nu.E||0,six=Math.max(0,Math.min(1,(PST-2)/4)),ru=on5("R",6);
+      put("talents",auto*(o("x1")/3+o("x8")*six)+o("x2")*ad*PST*e*1.5*mu[0]*adj*RA+o("x5")*ad*a/3*1.3*mu[0]*adj*RA+o("x11")*ad*e*six*1.7*1.5*mu[0]*adj*RA+o("x14")*ad*(nu.R||0)*2*mu[0]*adj*RA+o("x15")*ad*a/3*ru*1.6*mu[0]*adj*RA+o("x16")*auto*ru*.33*1.6+(TWC[2]?.35*ad*a/3*ru*mu[0]*adj*RA*T3:0)+(TWC[3]?.25*ad*e*ru*T3*mu[0]*adj*RA:0),1.2,1.5);
+      const m=mu[0]*adj*RM,yE=o("y1")*PST*e*1.5+o("y6")*e*2*1.5+o("y11")*e*1.7;put("talents",(yE*(1+o("y7")*.5+o("y8")*.7+o("y9")*.3)*(1+o("y16")*.6)*(1+o("y13")*.2)+o("y3")*a*six+o("y4")*(nu.W||0)*T3+o("y5")*(nu.W||0)*Math.max(.5,PST*.6)*T3+o("y14")*(nu.W||0)*1.7+o("y15")*e*six*3*.4*T3+(TWC[0]?.4*o("y5")*Math.min(e,nu.W||0)*PST*.6*T3:0))*tox*m,1.8,T3*.8)}
+    sum=0;for(const k in out)sum+=out[k];lag=sum?late/sum:0;DPS=it<3&&!W0?sum:(DPS+sum)/2;ONE=it<3&&!W0?solo1:(ONE+solo1)/2;if(id==="twitch")PST=(PST+Math.max(.5,Math.min(6,.6*F*(atk*(1+bolts+on5("R",6)*(T3-1))+(nu.W||0)*3*T3)/Math.max(1.5,nM*.6))))/2;kills=Math.min(1.6*nM/3,nM/(camp()+.7));out.shieldRate=shieldRate;hsr=(KITHS[id]?KITHS[id](nu)||0:id==="ahri"?kills/9:0)+shRate+heals.reduce((n,h)=>n+h[1],0);shieldUp=Math.min(.8,shieldRate*2.5);
     /* On s’arrête quand le résultat ne bouge plus, pas après un nombre fixe de tours. */
     calm=Math.abs(sum/Math.max(1,was)-1)<.0015?calm+1:0;
-    if(calm>1&&it>5||it===39){delete out.shieldRate;const kdr=id==="garen"?(.21+.04*rank("W"))*on5("W",4):id==="braum"?(.3+.05*rank("E"))*.7*on5("E",3.5):id==="galio"?(.2+.05*rank("W"))*.7*on5("W",3.25):id==="irelia"?(.4+.3*lv)*.8*on5("W",.75):0,dr=(1+(q.dr||0))*(1-Math.min(.5,S("dr")))*(1-kdr),ls=(I.ls||0)+(q.ls||0),ov=(I.ov||0)+(q.ov||0);let hs=0;for(const[v,r]of heals)hs+=ev2(v,s)*r;
+    if(calm>1&&it>(W0?3:5)||it===39){
+      CHAUD={id,L,z,uses,DPS,ONE,kills,atk,hsr,stars,qK,on0,room,lag};delete out.shieldRate;const kdr=id==="garen"?(.21+.04*rank("W"))*on5("W",4):id==="braum"?(.3+.05*rank("E"))*.7*on5("E",3.5):id==="galio"?(.2+.05*rank("W"))*.7*on5("W",3.25):id==="irelia"?(.4+.3*lv)*.8*on5("W",.75):0,dr=(1+(q.dr||0))*(1-Math.min(.5,S("dr")))*(1-kdr),ls=(I.ls||0)+(q.ls||0),ov=(I.ov||0)+(q.ov||0);let hs=0;for(const[v,r]of heals)hs+=ev2(v,s)*r;
       /* Soins par seconde de combat : vol de vie, talents, passif du champion, objets. */
       const sorts=[..."QWER"].reduce((n,k)=>n+(out[k]||0),0),miss=.35*H,reg=lerp({"yone":[1.5,2.5,2.2],"yasuo":[1.3,2.4,2.2],"garen":[1.6,2.3,2.1]}[id]||[1.2,2,1.8],Math.min(L,100));
       let kh2=reg;if(id==="garen")kh2+=H*(.015+.086*lv)/5;if(id==="ahri")kh2+=(PV(35,104)+.2*ap)*kills/9;if(id==="irelia")kh2+=(nu.Q||0)*(.08+.01*rank("Q"))*ad;if(id==="darius")kh2+=(nu.Q||0)*.17*Math.min(3,T3)*miss;if(id==="locke")kh2+=(nu.W||0)*(100+.6*ap);if(id==="kayn"){kh2+=((80+10*rank("E"))+.45*s.AB)/(F+tf);if(form==="x")kh2+=.25*sorts*.4}
-      if(id==="yasuo")kh2+=(125+475*lv)*.08;for(const k of"QWER"){const g=C.spells[k]&&C.spells[k].g.find(x=>x.t==="s"),rk=rank(k);if(g&&rk){const a1={};for(const x in g.r)a1[x]=g.r[x][Math.min(rk-1,g.r[x].length-1)];kh2+=((g.b?g.b[Math.min(rk-1,g.b.length-1)]:0)+ev2(a1,s))*(nu[k]||0)}}
+      if(TWC[1])kh2+=.02*H*(nu.E||0);if(id==="yasuo")kh2+=(125+475*lv)*.08;for(const k of"QWER"){const g=C.spells[k]&&C.spells[k].g.find(x=>x.t==="s"),rk=rank(k);if(g&&rk){const a1={};for(const x in g.r)a1[x]=g.r[x][Math.min(rk-1,g.r[x].length-1)];kh2+=((g.b?g.b[Math.min(rk-1,g.b.length-1)]:0)+ev2(a1,s))*(nu[k]||0)}}
       for(const p of P){if(p.hs)kh2+=p.hs[0]+ev2(p.hs[1],s);if(p.hh)kh2+=(p.hh[0]+ev2(p.hh[1],s))*a;if(p.hk)kh2+=(p.hk[0]+ev2(p.hk[1],s))*kills;if(p.hSpell)kh2+=p.hSpell*sorts*.4;if(p.hemo)kh2+=.1*sum*.4;if(p.warm&&H-B.hp>2000)kh2+=.03*H*Math.max(0,tf-3)/(F+tf);if(p.sbHeal)kh2+=p.sbHeal*(p.sb[0]+ev2(p.sb[1],s))*Math.min(a+kh,.6)*RA*cI*.4}
       const heal=(.4*(ls*((out.attaques||0)+(K.hit?out.Q||0:0))+ov*sum)+hs*mu[2]+kh2)*(1+(q.hl||0)+S("hl"));
       /* Résistance : PV, réserves de secours et huit secondes de soins, puis armure, résistance magique et réductions. */
@@ -224,7 +250,10 @@ function simulate(id,L,items,pts){
       const gx=1+S("gold")+(id==="draven"?.0585/fam*25/18+2/18*(1+a*F/fam*.7):0);
       /* Coup le plus fort sur un seul monstre, en part de ses PV : à partir de 1, il one-shot. */
       hitK.A=av*crA*cA*amA*ty(at0)*all+on*cI*all;let shot=0,shotK="";for(const k in hitK)if((k==="A"||nu[k]>.02)&&hitK[k]/TH>shot){shot=hitK[k]/TH;shotK=k}
-      return{shot,shotK,dps:sum,ehp:life*(1+(ar+mr)/200)/Math.max(.25,dr),heal,pot,parts:out,uses:nu,stats:{ad,ap,hp:H,as,cr,cd,ar,mr},cover:total?cover/total:1,...hunt(id,L,z,sum,TH,(lerp(C.base.ms,L)+(I.ms||0))*(1+(I.mp||0)+(q.ms||0)),Pm,a+kh,gx,lag,pot)}}
+      /* Survie : dégâts du camp pendant le combat, puis du boss, comparés aux PV, aux réserves et aux soins. De loin, un champion en prend moins. */
+      const cut=(res)=>100/(100+Math.max(0,res))*Math.max(.25,dr),kite=ranged?.6:1,inC=cp.reduce((n,m)=>n+m.n*m.rt*(m.n>1?.5:.85)*(m.d+m.pc*H*.6)*cut(m.mg?mr:ar),0)*kite,bossK=bo?(mit(bo.ar,shA.reduce((a,b)=>a*b,1)*(1-S("shA")),S("shF"),1-(1-(I.pa||0))*(1-(q.pa||0))*(1-S("pa")),(I.le||0)+S("le"))/RA+mit(bo.mr,shM.reduce((a,b)=>a*b,1)*(1-S("shM")),S("shF"),1-(1-(I.pm||0))*(1-(q.pm||0))*(1-S("pm")),I.pf||0)/RM)/2:1;
+      const Tb=bo?bo.hp/Math.max(50,solo1*bossK*.8):0,inB=bo?bo.d*bo.rt*1.5*cut(bo.mg?mr:ar)*kite:0,T=camp(),lossC=Math.max(0,inC-heal)*T,lossB=Math.max(0,inB-heal)*Tb,safe=own0*(H+sv)/Math.max(1,1.4*lossB+2.5*lossC);
+      return{shot,shotK,safe,lossB:lossB/(own0*(H+sv)),lossC:lossC/(own0*(H+sv)),Tb,dps:sum,ehp:life*(1+(ar+mr)/200)/Math.max(.25,dr),heal,pot,parts:out,uses:nu,stats:{ad,ap,hp:H,as,cr,cd,ar,mr},cover:total?cover/total:1,...hunt(id,L,z,T,Tb,(lerp(C.base.ms,L)+(I.ms||0))*(1+(I.mp||0)+(q.ms||0)),Pm,a+kh,gx,lag,pot)}}
   }
 }
 /* Une chasse alterne trajets et combats. WALK est le trajet moyen entre deux familles de monstres, à 395 de vitesse,
@@ -234,9 +263,9 @@ function travel(ms,P,hits,k=1){
   const tf=WALK*k*legs(ms);let flat=0,pct=0;for(const p of P||[]){if(p.oc)flat+=p.oc[0]*Math.max(0,1-p.oc[1]/tf);if(p.af){const u=Math.min(1,p.af[2]/tf)*(p.af[3]?Math.min(1,hits/p.af[3]):1);flat+=p.af[0]*u;pct+=p.af[1]*u}}
   return(ms+flat)*(1+pct);
 }
-function hunt(id,L,z,dps,TH,ms0,P,rate,gx=1,lag=0,pot=0){
-  const ms=travel(ms0,P,(rate||0)*TH/Math.max(1,dps)*(z.fam||3),zw(z)),fam=z.fam||3,walk=WALK*zw(z)*legs(ms)/fam,fight=(Math.max(1,TH*fam/Math.max(1,dps))+lag)/fam,kph=3600/(walk+fight),p=z.pay&&z.pay[id],f=Math.max(0,Math.min(1,(L-z.min)/(z.max-z.min))),at=i=>p?p[0][i]+(p[1][i]-p[0][i])*f:0,keep=Math.max(.1,1-.05*Math.max(0,L-z.max)),nb=z.boss||1;
-  return{kph,xph:kph*(at(0)+at(2)*nb/490)*keep*BONUS[0],gph:kph*(at(1)*gx+at(3)*nb/490)*keep*BONUS[1]-pot*12,walk,fight,ms,lph:kph/((z.loot[0]+z.loot[1])/2)};
+function hunt(id,L,z,T,Tb,ms0,P,rate,gx=1,lag=0,pot=0){
+  const ms=travel(ms0,P,(rate||0)*T,zw(z)),fam=z.fam||3,wc=WALK*zw(z)*legs(ms),pb=z.b?fam/(z.per||490):0,walk=wc*(1+pb)/fam,fight=(Math.max(1,T)+lag+pb*Tb)/fam,kph=3600/(walk+fight),p=z.pay&&z.pay[id],f=Math.max(0,Math.min(1,(L-z.min)/(z.max-z.min))),at=i=>p?p[0][i]+(p[1][i]-p[0][i])*f:0,keep=Math.max(.1,1-.05*Math.max(0,L-z.max));
+  return{kph,xph:kph*(at(0)+at(2)*pb/fam)*keep*BONUS[0],gph:kph*(at(1)*gx+at(3)*pb/fam)*keep*BONUS[1]-pot*12,walk,fight,ms,lph:kph/((z.loot[0]+z.loot[1])/2)};
 }
 function inZone(z,f){const a=HZ,b=T3;HZ=z;if(z)T3=b*(z.fam>4?1.4:1);try{return f()}finally{HZ=a;T3=b}}
 const jungle=L=>GAME.zones.filter(z=>z.fam&&z.open<=L);
@@ -244,87 +273,105 @@ const jungle=L=>GAME.zones.filter(z=>z.fam&&z.open<=L);
 function zoneRank(id,L,items,pts){return jungle(L).map(z=>({z,r:inZone(z,()=>simulate(id,L,items,pts))})).sort((a,b)=>b.r.xph-a.r.xph)}
 /* Cale le trajet et les bonus du compte sur les chiffres du panneau de chasse. */
 function calibrate(id,L,items,pts,z,real){
-  const w=WALK,b=BONUS;WALK=6.5;BONUS=[1,1];const r=inZone(z,()=>simulate(id,L,items,pts));let walk=6.5;
+  const w=WALK,b=BONUS;WALK=8.5;BONUS=[1,1];const r=inZone(z,()=>simulate(id,L,items,pts));let walk=8.5;
   if(real.kph>0)walk=Math.max(1,Math.min(60,(3600/real.kph-r.fight)*(z.fam||3)/legs(r.ms)/zw(z)));
   const k=real.kph>0?real.kph:r.kph,out={walk,bx:real.xph>0?real.xph/(r.xph/r.kph*k):1,bg:real.gph>0?real.gph/(r.gph/r.kph*k):1,guess:r.kph};WALK=w;BONUS=b;return out;
 }
 /* Production : l’XP/h et l’or/h comptent autant, et les deux suivent les éliminations par heure. */
 const prod=r=>Math.sqrt(Math.max(1,r.xph)*Math.max(1,r.gph)),score=r=>r.xph?prod(r):r.dps;
-/* Répartit n points dans un chemin, dans l'ordre conseillé, avec les choix ch = [talent de la 4e rangée, posture, talent de la 7e rangée]. */
+/* Répartit n points dans un chemin, dans l'ordre conseillé, avec les choix ch = [talent de la 4e rangée, posture, talent de la 7e rangée, sommet]. */
 function spend(C,p,n,ch){
-  const T=C.paths[p].talents,k="xyz"[p],o={},order=[1,2,3,4,5,ch[0],ch[1],11,13-ch[0],ch[2],25-ch[2],14];
-  for(const i of order){const t=T[i-1],c=t[2]/t[1],r=Math.min(t[1],Math.floor(n/c+1e-9));if(r>0)o[k+i]=r;n-=r*c;if(r<t[1])break}
+  const T=C.paths[p].talents,k="xyz"[p],o={},order=[1,2,3,4,5,ch[0],ch[1],11,13-ch[0],ch[2],25-ch[2],14,ch[3]||17];
+  for(const i of order){const t=T[i-1],r=trank(t,n);if(r>0)o[k+i]=r;n-=tcost(t,r);if(r<t[1])break}
   return o;
+}
+const spent=(C,pts)=>Object.entries(pts).reduce((n,[k,v])=>n+(k==="root"?v:tcost(talOf(C,k),v)),0);
+/* Un arbre est valable si chaque rangée a assez de points en dessous d’elle dans son chemin, avec une seule posture et un seul sommet par chemin. */
+function legal(C,pts){
+  for(const p of[0,1,2]){const T=C.paths[p].talents,k="xyz"[p],u=[];for(let i=1;i<=17;i++)if(pts[k+i]>0)u.push(i);if(!u.length)continue;
+    if(u.filter(i=>i>7&&i<11).length>1||u.filter(i=>i>14).length>1)return false;
+    for(const i of u){const g=T[i-1][3];if(g&&u.reduce((n,j)=>n+(T[j-1][3]<g?tcost(T[j-1],pts[k+j]):0),0)<g)return false}}
+  return true;
 }
 const ideal=(C,p)=>C.paths[p].gear.map(id=>itemReal({itemId:id,q:"A",refine:0}));
 /* Meilleurs choix de talents d'un chemin, à un niveau donné. */
 function bestTree(id,p,L,items){
-  const C=GAME.champs[id],n=Math.min(L,200);let best=null;const all=[];
+  const C=GAME.champs[id],n=L;let best=null;const all=[];
   for(const a of[6,7])for(const b of n>51?[8,9,10]:[8])for(const c of n>111?[12,13]:[12]){const pts=spend(C,p,n,[a,b,c]),r=simulate(id,L,items,pts),s=score(r);all.push({ch:[a,b,c],s,r,pts});if(!best||s>best.s)best=all.at(-1)}
   return{...best,all};
 }
-/* Meilleur arbre en acceptant de piocher dans un autre chemin pour activer une ou deux combinaisons. can(k) : talent accessible. */
-function bestMix(id,L,items,can=()=>true){
-  const C=GAME.champs[id],n=Math.min(L,200),cs=(C.combos||[]).filter(c=>c[2].length&&!c[3]&&c[1].every(can)),sets=[[]],seen=new Set();let best=null;
-  cs.forEach((c,i)=>{sets.push([c]);for(let j=i+1;j<cs.length;j++)sets.push([c,cs[j]])});
-  const cost=t=>t[2]/t[1];
-  for(let p=0;p<3;p++)for(const set of sets){
-    const need=[...new Set(set.flatMap(c=>c[1]))],o={};let left=n,ok=true;
-    for(const q of[0,1,2]){if(q===p)continue;const k="xyz"[q],T=C.paths[q].talents;let used=0;
-      for(const i of need.filter(x=>x[0]===k).map(x=>+x.slice(1)).sort((a,b)=>a-b)){const t=T[i-1];
-        for(let j=1;j<i&&used<t[3];j++){const f=T[j-1];if(!can(k+j)||f[3]>used||(j>7&&j<11))continue;const r=Math.min(f[1]-(o[k+j]||0),Math.ceil((t[3]-used)/cost(f)-1e-9));if(r>0){o[k+j]=(o[k+j]||0)+r;used+=r*cost(f);left-=r*cost(f)}}
-        if(used<t[3]){ok=false;break}const add=t[1]-(o[k+i]||0);o[k+i]=t[1];used+=add*cost(t);left-=add*cost(t)}}
-    if(!ok||left<0||(set.length&&left<n/2))continue;
-    const T=C.paths[p].talents,k="xyz"[p];
-    for(const a of[6,7])for(const b of n>51?[8,9,10]:[8])for(const c of n>111?[12,13]:[12]){
-      const pts={...o};let l=left,used=0;
-      for(const i of[1,2,3,4,5,a,b,11,13-a,c,25-c,14]){const t=T[i-1];if(!can(k+i)||t[3]>used)continue;const r=Math.min(t[1],Math.floor(l/cost(t)+1e-9));if(r>0){pts[k+i]=r;l-=r*cost(t);used+=r*cost(t)}}
-      const key=Object.entries(pts).sort().join();if(seen.has(key)||!set.every(c=>comboOn(C,pts,c)))continue;seen.add(key);
-      const r=simulate(id,L,items,pts);if(!best||prod(r)>prod(best.r))best={p,pts,r,combos:C.combos.filter(c=>comboOn(C,pts,c))}}}
+/* Améliore un arbre : retire un talent, replace ses points là où ils rapportent le plus, et recommence tant que ça progresse. */
+function polish(id,L,items,pts,can,val,rounds=3){
+  const C=GAME.champs[id];let best=pts,bs=val(best);const keys=["root"];for(const p of"xyz")for(let i=1;i<=17;i++)if(can(p+i))keys.push(p+i);
+  const fill=(o)=>{for(let g=0;g<8;g++){const left=L-spent(C,o);if(left<1)break;let m=null;const now=val(o);
+      for(const k of keys){const have=o[k]||0,t=k==="root"?null:talOf(C,k),max=k==="root"?10:t[1];if(have>=max)continue;const cap=k==="root"?left+have:left+tcost(t,have),to=k==="root"?Math.min(10,cap):trank(t,cap);if(to<=have)continue;const q={...o,[k]:to};if(!legal(C,q))continue;const c=spent(C,q)-spent(C,o),v=val(q),d=(v/now-1)/c;if(v>=now&&(!m||d>m.d))m={d,q}}
+      if(!m)break;o=m.q}return o};
+  best=fill(best);bs=val(best);
+  for(let n=0;n<rounds;n++){let moved=false;
+    for(const k of Object.keys(best)){const q={...best};delete q[k];if(!legal(C,q))continue;const f=fill(q),v=val(f);if(v>bs*1.0008){best=f;bs=v;moved=true}}
+    if(!moved)break}
   return best;
 }
-/* Recherche du meilleur build, sans partir d’un ensemble conseillé : tous les légendaires et toutes les bottes du niveau, six objets et une paire de bottes, sans doublon.
-   floor : résistance minimale. seeds : équipements de départ. À utiliser avec next() pour ne pas bloquer la page. */
-function buildPool(L){return Object.keys(GAME.stats).filter(k=>{const d=GAME.stats[k];return GAME.items[k]&&(d.leg||d.boots)&&d.band<=Math.max(L,1)&&(d.boots||d.band>0)})}
-const buildItem=(k,L)=>({...itemReal({itemId:k,q:"B",refine:5}),band:L});
-function* bestBuild(id,L,{floor=0,seeds=[],can,own=[]}={}){
-  let pool=buildPool(L);const it=Object.fromEntries(pool.map(k=>[k,buildItem(k,L)]));for(const i of own)it[i.id]=i;/* un objet déjà porté garde sa vraie qualité */const boots=pool.filter(isBoots);let gear=pool.filter(k=>!isBoots(k)),short=false;
-  const val=(b,pts)=>{const r=simulate(id,L,b.map(k=>it[k]),pts);return{r,s:prod(r)*(floor&&r.ehp<floor?(r.ehp/floor)**3:1)}};
-  const C=GAME.champs[id];let top=null;
-  /* départs : vide, les deux chemins les plus prometteurs, puis les équipements donnés */
-  const starts=[-1,...[0,1,2].map(p=>[p,bestTree(id,p,L,[]).s]).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]),...seeds.map((_,i)=>i+3)];
-  for(const p of starts){
-    let b=p>=3?seeds[p-3].filter(k=>it[k]):[],pts=p<0?{}:p<3?bestTree(id,p,L,[]).pts:bestMix(id,L,b.map(k=>it[k]),can).pts;if(can)pts=Object.fromEntries(Object.entries(pts).filter(([k])=>can(k)));b=[...b.filter(k=>!isBoots(k)).slice(0,6),...b.filter(isBoots).slice(0,1)];
-    let cur=val(b,pts);yield;
-    /* remplissage glouton, puis échanges un par un */
-    while(b.filter(k=>!isBoots(k)).length<Math.min(6,gear.length)){let m=null;for(const k of gear){if(b.includes(k))continue;const v=val([...b,k],pts);if(!m||v.s>m.v.s)m={k,v}}b.push(m.k);cur=m.v;yield}
-    if(!b.some(isBoots)&&boots.length){let m=null;for(const k of boots){const v=val([...b,k],pts);if(!m||v.s>m.v.s)m={k,v}}b.push(m.k);cur=m.v}
-    /* seuls les objets qui apportent quelque chose à ce champion restent en course */
-    if(!short){const g=gear.map(k=>{let m=0;for(let i=0;i<b.length;i++)if(!isBoots(b[i])&&i%2===0){const n=b.slice();n[i]=k;m=Math.max(m,val(n,pts).s)}return[k,m]}).sort((x,y)=>y[1]-x[1]);gear=g.slice(0,60).map(x=>x[0]);for(const k of[...b,...seeds.flat()])if(it[k]&&!isBoots(k)&&!gear.includes(k))gear.push(k);short=true;yield}
-    for(let round=0;round<6;round++){
-      const x=bestMix(id,L,b.map(k=>it[k]),can);let moved=false;const vx=val(b,x.pts);if(vx.s>cur.s*1.0005){pts=x.pts;cur=vx;moved=true}yield;
-      for(let i=0;i<b.length;i++){let m=null;for(const k of isBoots(b[i])?boots:gear){if(b.includes(k))continue;const n=b.slice();n[i]=k;const v=val(n,pts);if(v.s>cur.s*1.0005&&(!m||v.s>m.v.s))m={n,v}}if(m){b=m.n;cur=m.v;moved=true}yield}
-      if(!moved)break}
-    if(!top||cur.s>top.s)top={ids:b,pts,s:cur.s,r:cur.r,p};
-  }
-  top.combos=(C.combos||[]).filter(c=>comboOn(C,top.pts,c));top.items=top.ids.map(k=>it[k]);return top;
+/* Meilleur arbre : tous les partages de points entre deux chemins, avec leurs combinaisons, puis réglage fin. */
+function bestMix(id,L,items,can=()=>true,fine=false,val){
+  const C=GAME.champs[id],n=L;val=val||(p=>prod(simulate(id,L,items,p)));let all=[];const seen=new Set(),strip=o=>{for(const k in o)if(!can(k))delete o[k];for(let g=0;g<20&&!legal(C,o);g++){const k=Object.keys(o).sort((a,b)=>+b.slice(1)-+a.slice(1))[0];if(!k)break;delete o[k]}return o};
+  const go=o=>{o=strip(o);const key=Object.entries(o).sort().join();if(seen.has(key))return;seen.add(key);all.push([val(o),o])};
+  const steps=[12,24,36,66,87,111,161,200,300].filter(x=>x<n);
+  for(let p=0;p<3;p++){go(spend(C,p,n,[6,8,12]));for(let q=0;q<3;q++)if(q!==p)for(const a of steps){const x=spend(C,p,a,[6,8,12]),y=spend(C,q,n-spent(C,x),[6,8,12]),o={...x,...y},l=n-spent(C,o);if(l>5)Object.assign(o,spend(C,3-p-q,l,[6,8,12]));go(o)}}
+  all.sort((a,b)=>b[0]-a[0]);
+  /* choix de rangée des meilleurs partages */
+  for(const[,o]of all.slice(0,fine?4:2)){let cur=o,cs=val(o);for(const p of"xyz")for(const[grp]of[[[6,7]],[[8,9,10]],[[12,13]],[[15,16,17]]]){const have=grp.filter(i=>cur[p+i]);if(have.length!==1)continue;for(const j of grp)if(j!==have[0]&&can(p+j)){const q={...cur};q[p+j]=q[p+have[0]];delete q[p+have[0]];if(!legal(C,q))continue;const v=val(q);if(v>cs){cs=v;cur=q;break}}}go(cur);all.push([cs,cur])}
+  /* combinaisons accessibles */
+  all.sort((a,b)=>b[0]-a[0]);const top=all[0][1];
+  for(const c of(C.combos||[])){if(!c[2].length||!c[1].every(can))continue;const o={};for(const k of c[1]){const T=C.paths["xyz".indexOf(k[0])].talents,i=+k.slice(1),g=T[i-1][3];let u=0;for(let j=1;j<i&&u<g;j++){if(j>7&&j<11&&i>10&&o[k[0]+8])continue;if(j===9||j===10||T[j-1][3]>u)continue;const w=Math.min(T[j-1][1],Math.ceil((g-u)/tcost(T[j-1],1)));o[k[0]+j]=Math.max(o[k[0]+j]||0,w);u+=tcost(T[j-1],o[k[0]+j])}o[k]=T[i-1][1]}
+    const l=n-spent(C,o);if(l<0||!legal(C,o))continue;for(let p=0;p<3;p++){const q={...o};for(let i=1,left=l;i<=17&&left>0;i++){const k="xyz"[p]+i,t=C.paths[p].talents[i-1];if(q[k]||i===7&&0||i===9||i===10||i>15)continue;const w=trank(t,left);if(w<1)continue;const z={...q,[k]:w};if(!legal(C,z))continue;q[k]=w;left-=tcost(t,w)}go(q)}}
+  all.sort((a,b)=>b[0]-a[0]);let pts=all[0][1];if(fine){let b=null;for(const[,o]of all.slice(0,2)){const f=polish(id,L,items,o,can,val),v=val(f);if(!b||v>b.v)b={v,f}}pts=b.f}
+  const cnt=[0,1,2].map(p=>Object.entries(pts).reduce((s,[k,v])=>k[0]==="xyz"[p]&&k!=="root"?s+tcost(talOf(C,k),v):s,0));
+  return{p:cnt.indexOf(Math.max(...cnt)),pts,r:simulate(id,L,items,pts),combos:(C.combos||[]).filter(c=>comboOn(C,pts,c))};
 }
-/* Demande complète de la page : meilleur build, comparaison avec l’état actuel et ordre des achats. Tourne en arrière-plan. */
+/* ---------- construction du meilleur build, depuis zéro ---------- */
+function buildPool(L){return Object.keys(GAME.stats).filter(k=>{const d=GAME.stats[k];return GAME.items[k]&&(d.leg||d.boots)&&d.band<=Math.max(L,1)&&(d.boots||d.band>0)})}
+/* perf : 0 = objet courant, lettre B +5 ; 1 = objet A +10 avec l’œuvre d’Ornn. */
+const buildItem=(k,L,perf=PERF)=>({...itemReal({itemId:k,q:perf?"A":"B",refine:perf?10:5}),band:L,...(perf&&!FLUX.has(k)?{o:1}:{})});
+/* Gemmes à pleine efficacité : une par objet B, deux différentes par objet A. L’attaque et la défense n’acceptent pas les mêmes. */
+const GEM={a:{ad:6,ap:11,cr:.05,cd:.075,as:.06},d:{hp:80,ar:10.5,mr:10.5},b:{as:.02,ah:1.5,ms:6}},GEMN={ad:"dégâts d’attaque",ap:"puissance",cr:"critique",cd:"dégâts critiques",as:"vitesse d’attaque",hp:"PV",ar:"armure",mr:"résistance magique",ah:"accélération",ms:"vitesse de déplacement"};
+const gemKind=k=>isBoots(k)?"b":(s=>s.ad||s.ap||s.af||s.as||s.cr||s.le?"a":"d")((GAME.stats[k]||{s:{}}).s);
+function gemItem(ids,pick,perf){const s={};for(const k of ids){const g=gemKind(k);for(const q of pick[g].slice(0,perf?2:1))s[q]=(s[q]||0)+GEM[g][q]}return{id:"",s,band:9999}}
+function bestGems(ids,val,perf){const pick={a:["ad","as"],d:["hp","ar"],b:["ms","ah"]};for(let n=0;n<2;n++)for(const g of["a","d","b"]){if(!ids.some(k=>gemKind(k)===g))continue;const o=Object.keys(GEM[g]).map(q=>[q,val(gemItem(ids,{...pick,[g]:[q,q]},0))]).sort((a,b)=>b[1]-a[1]);pick[g]=[o[0][0],o[1][0]]}return pick}
+/* Production, réduite si le champion ne survit pas : safe compte les dégâts du camp et du boss, avec une marge. */
+const worth=(r,need)=>prod(r)*(r.safe<need?(Math.max(.05,r.safe/need))**1.5:1);
+/* Recherche sans aucun build de départ : on remplit case par case, on échange, on refait l’arbre, puis on secoue le résultat pour sortir des impasses. */
+function* bestBuild(id,L,{need=1,can=()=>true,perf=PERF,shakes=3,salt=0}={}){
+  const C=GAME.champs[id],pool=buildPool(L),it=Object.fromEntries(pool.map(k=>[k,buildItem(k,L,perf)])),boots=pool.filter(isBoots);let gear=pool.filter(k=>!isBoots(k)),short=false,gem=null,seed=id.length*7919+L*104729+1+salt*15485863;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const mk=b=>gem?[...b.map(k=>it[k]),gemItem(b,gem,perf)]:b.map(k=>it[k]),sim=(b,p)=>simulate(id,L,mk(b),p),val=(b,p)=>worth(sim(b,p),need),nG=b=>b.filter(k=>!isBoots(k)).length,top6=Math.min(6,gear.length);
+  const tree=(b,fine)=>{const m=mk(b);return bestMix(id,L,m,can,fine,p=>worth(simulate(id,L,m,p),need)).pts};
+  const climb=function*(b,pts,rounds){
+    let cur=val(b,pts);
+    while(nG(b)<top6){let m=null;for(const k of gear){if(b.includes(k))continue;const v=val([...b,k],pts);if(!m||v>m.v)m={k,v}}b=[...b,m.k];cur=m.v;yield}
+    if(!b.some(isBoots)&&boots.length){let m=null;for(const k of boots){const v=val([...b,k],pts);if(!m||v>m.v)m={k,v}}b=[...b,m.k];cur=m.v}
+    if(!short){const g=gear.map(k=>{let m=0;for(let i=0;i<b.length;i+=2)if(!isBoots(b[i])){const n=b.slice();n[i]=k;m=Math.max(m,val(n,pts))}return[k,m]}).sort((x,y)=>y[1]-x[1]);gear=g.slice(0,70).map(x=>x[0]);for(const k of b)if(!isBoots(k)&&!gear.includes(k))gear.push(k);short=true;yield}
+    for(let n=0;n<rounds;n++){let moved=false;const t=tree(b,false),v=val(b,t);if(v>cur*1.0005){pts=t;cur=v;moved=true}yield;
+      for(let i=0;i<b.length;i++){let m=null;for(const k of isBoots(b[i])?boots:gear){if(b.includes(k))continue;const q=b.slice();q[i]=k;const w=val(q,pts);if(w>cur*1.0005&&(!m||w>m.w))m={q,w}}if(m){b=m.q;cur=m.w;moved=true}yield}
+      if(!moved)break}
+    return{b,pts,v:cur}};
+  let top=null;
+  /* un départ par chemin : l’arbre donne une direction, les objets sont choisis ensuite, tous */
+  for(const p of[0,1,2]){short=false;gear=pool.filter(k=>!isBoots(k));const t=spend(C,p,L,[6,8,12]);for(const k in t)if(!can(k))delete t[k];while(!legal(C,t)){const k=Object.keys(t).sort((a,b)=>+b.slice(1)-+a.slice(1))[0];delete t[k]}const x=yield*climb([],t,5);x.gear=gear;if(!top||x.v>top.v)top=x;yield}
+  gear=top.gear;const g0=bestGems(top.b,g=>worth(simulate(id,L,[...top.b.map(k=>it[k]),g],top.pts),need),perf);gem=g0;top.v=val(top.b,top.pts);
+  for(let n=0;n<shakes;n++){const b=top.b.slice();for(let j=0;j<2;j++){const i=Math.floor(rnd()*b.length);if(isBoots(b[i]))continue;const f=gear.filter(k=>!b.includes(k));b[i]=f[Math.floor(rnd()*Math.min(25,f.length))]||b[i]}const x=yield*climb(b,top.pts,4);if(x.v>top.v*1.0002)top=x;yield}
+  { const f=tree(top.b,true),v=val(top.b,f);if(v>top.v){top.pts=f;top.v=v}yield;const x=yield*climb(top.b,top.pts,2);if(x.v>top.v)top=x;gem=bestGems(top.b,g=>worth(simulate(id,L,[...top.b.map(k=>it[k]),g],top.pts),need),perf) }
+  return{ids:top.b,pts:top.pts,gem,items:mk(top.b),r:sim(top.b,top.pts),combos:(C.combos||[]).filter(c=>comboOn(C,top.pts,c))};
+}
+/* Demande complète de la page. need : marge de survie exigée. now : équipement actuel, seulement pour afficher l’écart. */
 function* searchBuild(q){
-  const z=GAME.zones.find(x=>x.id===q.zone),C=GAME.champs[q.id],a=[HZ,T3,WALK,BONUS],st0=STACK;HZ=z;T3=2.2*(z&&z.fam>4?1.4:1);WALK=q.walk;BONUS=[1,1];
+  const z=GAME.zones.find(x=>x.id===q.zone),C=GAME.champs[q.id],a=[HZ,T3,WALK,BONUS,PERF],st0=STACK;HZ=z;T3=2.2*(z&&z.fam>4?1.4:1);WALK=q.walk;BONUS=[1,1];PERF=q.perf?1:0;
   try{
-    const can=q.blocked?k=>!q.blocked.includes(k):undefined,naked=simulate(q.id,q.L,[],{}),now=q.worn&&simulate(q.id,q.L,q.worn,q.pts),ref=now||naked;
-    const b=yield*bestBuild(q.id,q.L,{floor:q.farm?0:now?now.ehp:naked.ehp*1.6,seeds:q.worn?[q.worn.map(i=>i.id)]:[],can,own:q.worn||[]}),out={ids:b.ids,pts:b.pts,combos:b.combos.map(c=>c[0]),r:{kph:b.r.kph,xph:b.r.xph,gph:b.r.gph,ehp:b.r.ehp,walk:b.r.walk,fight:b.r.fight,pot:b.r.pot,shot:b.r.shot,shotK:b.r.shotK,fam:(z&&z.fam)||3},pool:buildPool(q.L).length,ehp0:naked.ehp};
-    const why=simulate(q.id,q.L,b.items,b.pts);out.why=b.items.map((it,i)=>{const w=simulate(q.id,q.L,b.items.filter((_,j)=>j!==i),b.pts);return[it.id,why.xph/w.xph-1,why.ehp/w.ehp-1]});
-    if(now){
-      const tree=bestMix(q.id,q.L,q.worn,can);out.tree=tree.r.xph/now.xph-1;out.gain=b.r.xph/now.xph-1;out.shot0=now.shot;out.shotK0=now.shotK;out.walk0=now.walk;out.fight0=now.fight;out.gk=b.r.kph/now.kph-1;out.gg=b.r.gph/now.gph-1;out.ehp=b.r.ehp/now.ehp-1;
-      const g=[];for(const c of CASES)for(const w of[.6,1,1.4]){WALK=q.walk*w;STACK=st0*(w<1?.3:w>1?3:1);g.push(withCase(c,()=>simulate(q.id,q.L,b.items,b.pts).xph/simulate(q.id,q.L,q.worn,q.pts).xph-1))}WALK=q.walk;STACK=st0;out.min=Math.min(...g);out.max=Math.max(...g);yield;
-      /* ordre : à chaque étape, l’échange qui rapporte le plus, avec l’arbre du build final */
-      let cur=q.worn.slice(),last=simulate(q.id,q.L,cur,b.pts).xph;out.order=[];let left=b.ids.filter(k=>!cur.some(i=>i.id===k));
-      while(left.length){let m=null;for(const k of left)for(let i=0;i<cur.length||(i===cur.length&&cur.length<7);i++){if(cur[i]&&(b.ids.includes(cur[i].id)||isBoots(cur[i].id)!==isBoots(k)))continue;const n=cur.slice();n[i]=buildItem(k,q.L);const x=simulate(q.id,q.L,n,b.pts).xph;if(!m||x>m.x)m={k,n,x,old:cur[i]&&cur[i].id}}if(!m)break;out.order.push([m.k,m.old||"",m.x/last-1]);last=m.x;cur=m.n;left=left.filter(k=>k!==m.k)}
-    }
+    const b=yield*bestBuild(q.id,q.L,{need:q.need,perf:PERF}),R=b.r,out={ids:b.ids,pts:b.pts,gem:b.gem,combos:b.combos.map(c=>c[0]),pool:buildPool(q.L).length,r:{kph:R.kph,xph:R.xph,gph:R.gph,walk:R.walk,fight:R.fight,pot:R.pot,shot:R.shot,shotK:R.shotK,safe:R.safe,lossB:R.lossB,lossC:R.lossC,Tb:R.Tb,fam:(z&&z.fam)||3,stats:R.stats}};
+    out.why=b.ids.map((id,i)=>{const w=simulate(q.id,q.L,b.items.filter((_,j)=>j!==i),b.pts);return[id,prod(R)/prod(w)-1,R.safe/Math.max(.01,w.safe)-1]});yield;
+    const g=[];for(const c of CASES)for(const w of[.6,1,1.4]){WALK=q.walk*w;STACK=st0*(w<1?.3:w>1?3:1);g.push(withCase(c,()=>simulate(q.id,q.L,b.items,b.pts).kph))}WALK=q.walk;STACK=st0;out.min=Math.min(...g);out.max=Math.max(...g);
+    if(q.worn){const n=simulate(q.id,q.L,q.worn,q.pts);out.now={kph:n.kph,xph:n.xph,safe:n.safe}}
     return out;
-  }finally{[HZ,T3,WALK,BONUS]=a;STACK=st0}
+  }finally{[HZ,T3,WALK,BONUS,PERF]=a;STACK=st0}
 }
 const runAll=g=>{let x;do x=g.next();while(!x.done);return x.value};
 /* Le résultat dépend d'hypothèses : on le recalcule avec des groupes plus ou moins grands et des talents plus ou moins forts.

@@ -160,3 +160,22 @@ export function monsters(h, min, max) {
   r.sort((a, b) => a[0] - b[0]); const w = r.map((_, k) => k === 0 && r.length > 1 ? 2 : 1), W = w.reduce((a, b) => a + b, 0);
   return [0, 1, 2, 3].map(k => +(r.reduce((a, x, n) => a + x[k] * w[n], 0) / W).toFixed(1));
 }
+
+/* Composition d'un camp et boss de la zone, dans l'unité du champion : [nom, PV début, PV fin, dégâts début, dégâts fin, armure, RM, nombre, attaques par seconde, magique, part des PV actuels ajoutée à chaque coup]. */
+const RATE = { "Raptor écarlate": .67, "Raptor": 1, "Gromp": .43, "Krug ancien": .61, "Krug moyen": .61, "Mini-krug": .61, "Grand loup sombre": .63, "Loup sombre": .63, "Brambleback rouge": .49, "Braisillon": .63, "Sentinelle bleue": .49, "Petite sentinelle": .63, "Dragon": .5, "Dragon ancestral": .5, "Baron Nashor": .63, "Héraut de la Faille": .4 };
+export function fauna(h, min, max, fam) {
+  const L = lines(h), tabs = L.map((l, i) => /^Monstre\|Niveau\|PV\|/.test(l) ? i : -1).filter(i => i >= 0), read = at => { const r = []; for (let j = at + 1; j < at + 12 && cells(L[j] ?? "").length > 5; j++) { const c = cells(L[j]); if (/élite/i.test(c[0])) continue;
+    const hp = c[2].split("–").map(big), d = c[3].split("–").map(big), n = c[0].replace(/ \(petit\)/, ""), a = scale(min), b = scale(max);
+    r.push([c[0], +(hp[0] / a).toFixed(1), +((hp[1] ?? hp[0]) / b).toFixed(1), +(d[0] / a).toFixed(2), +((d[1] ?? d[0]) / b).toFixed(2), big(c[4]), big(c[5]), 1, RATE[n] ?? .6, /Gromp|Dragon|Larve/.test(n) ? 1 : 0, n === "Gromp" ? .05 : n === "Krug ancien" ? .03 : 0]); } return r; };
+  const m = tabs.length ? read(tabs[0]).sort((a, b) => b[1] - a[1]) : [], boss = tabs[1] ? read(tabs[1])[0] : null;
+  if (fam && m.length > 1) { if (m.length === 2) m[1][7] = fam - 1; else { m[2][7] = fam - 2; } }
+  const per = +(L.join(" ").match(/un boss toutes les ([\d ]+) éliminations/)?.[1] ?? "490").replace(/ /g, "");
+  return { m, b: boss, per };
+}
+/* Racine de l'arbre : parts d'attaque et de puissance au dernier niveau, ou valeur simple. */
+export function root(h) {
+  const l = lines(h), i = l.findIndex(x => /10 niveaux, 10 points/.test(x)); if (i < 0) return null;
+  const t = l.slice(i - 1, i + 4).join(" "), q = t.match(/([\d,]+) % de l'AD \+ ([\d,]+) % de l'AP/), v = t.match(/(?:Au maximum|PV max|AP)\s*: ([\d,]+) %/);
+  return { t: t.replace(/\|/g, " ").slice(0, 400), a: q ? N(q[1]) / 100 : 0, p: q ? N(q[2]) / 100 : 0, v: v ? N(v[1]) / 100 : 0 };
+}
+export const summit = ps => { const m = ps.join(" ").match(/Puissance du sommet\s*: ([\d,]+) %/); return m ? N(m[1]) / 100 : 0; };
