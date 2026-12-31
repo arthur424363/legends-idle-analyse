@@ -2,7 +2,7 @@
 // Les icônes viennent de Data Dragon, le catalogue public de Riot Games.
 // Usage : node maj-donnees.mjs   (Node 20 ou plus, aucune dépendance)
 import { readFile, writeFile } from "node:fs/promises";
-import { talent, champion, classes, itemStats, monsters } from "./effets.mjs";
+import { combo, talent, champion, classes, itemStats, monsters } from "./effets.mjs";
 
 const WIKI = "https://wiki.legendsidle.lol/fr";
 const OUT = new URL("./data.json", import.meta.url);
@@ -65,10 +65,16 @@ for (const id of ids) {
     paths.push({ name: text(sec.match(/<h2[^>]*>([\s\S]*?)<\/h2>/)[1]), gear, talents });
   }
   champs[id] = { name: text(h.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)[1]).replace(/^Arbre (de |d['’])/, ""), paths, ...champion(all["/campeoes/" + id], h) };
+  // Combinaisons : gratuites, actives quand leurs deux talents sont au dernier niveau.
+  const ci = h.indexOf('id="combinacoes"'), cu = ci < 0 ? "" : h.slice(ci, h.indexOf("</ul>", ci));
+  champs[id].combos = [...cu.matchAll(/<li id="[\w-]+"><strong[^>]*>([\s\S]*?)<\/strong> \(([\s\S]*?)\)\s*:\s*([\s\S]*?)<\/li>/g)].map(m => {
+    const c = combo(text(m[3])); return [text(m[1]), [...m[2].matchAll(/#([xyz]\d+)/g)].map(x => x[1]), c.fx, c.miss];
+  }).filter(c => c[1].length === 2);
   champs[id].mult = mult[champs[id].name]; need(champs[id].mult && champs[id].base.hp && champs[id].spells.R, `fiche de ${id}`);
 }
 function slugsIn(h) { return slugs(h, "itens").map(s => bySlug[s]).filter(Boolean); }
 
+need(Object.values(champs).reduce((s, c) => s + c.combos.length, 0) >= ids.length * 3, "combinaisons");
 const zones = [], pace = {};
 for (const z of zoneSlugs) {
   const row = base["/zonas"].match(new RegExp(`<tr id="${z}">([\\s\\S]*?)</tr>`))?.[1]; need(row, "zone " + z);

@@ -33,6 +33,11 @@ function itemReal(i){const d=GAME.stats[i.itemId]||{s:{}};if(i.stats)return{id:i
   const q=RMUL[i.q]||1,rf=1+({0:0,1:.02,2:.04,3:.07,4:.1,5:.14,6:.18,7:.23,8:.29,9:.36}[i.refine||0]??.36),m=q*rf;
   return{id:i.itemId,s:Object.fromEntries(Object.entries(d.s).map(([k,v])=>[k,k==="pa"||k==="pm"?v*q:SQ.has(k)?v*Math.sqrt(m):v*m])),band:d.band}}
 
+/* Combinaison : gratuite, active quand ses deux talents sont au dernier rang. COMBO sert à en mesurer une seule. */
+let COMBO=null;
+const talOf=(C,k)=>C.paths["xyz".indexOf(k[0])].talents[+k.slice(1)-1],comboOn=(C,pts,c)=>c[1].every(k=>(pts[k]||0)>=talOf(C,k)[1]);
+/* Ce que vaut l’effet d’une combinaison à lui seul, sur un arbre donné. */
+function comboGain(id,L,items,pts,c){try{COMBO=c;const a=simulate(id,L,items,pts);COMBO=[];const b=simulate(id,L,items,pts);return{gain:a.xph/b.xph-1,ehp:a.ehp/b.ehp-1}}finally{COMBO=null}}
 /* pts : { x1:6, y3:2, root:4 … }. Renvoie dégâts par seconde, résistance et soins. */
 function simulate(id,L,items,pts){
   const C=GAME.champs[id],K=kitOf(id),ranged=lerp(C.base.rg,L)>300,mu=C.mult,adj=L<=10?mu[3]+(mu[4]-mu[3])*(L-1)/9:L<=20?mu[4]+(mu[5]-mu[4])*(L-10)/10:L<45?mu[5]+(mu[6]-mu[5])*(L-20)/25:mu[6];
@@ -47,11 +52,14 @@ function simulate(id,L,items,pts){
   /* talents : effets permanents et déclenchés */
   const st={},cx={},dx={},ahx={},conv=[],trig=[],magic={},critx={},own={},asd=[];let cover=0,total=0,slow=has("slow")||/^(ahri|aurelion-sol|braum|darius|ezreal|lux|singed|twitch|sion|irelia|galio)$/.test(id);
   const A=(k,v)=>{st[k]=(st[k]||0)+v},cnd=[];
+  const feed=(k,fx,w)=>{
+    for(const f of fx){if(f.on==="n"){(own[k]??=[]).push(f.v*w);continue}
+      if(f.on!=="x"){trig.push({f,w});if(f.e.some(e=>e.k==="cc"))slow=true;continue}
+      for(const e of f.e)if(e.k==="conv")conv.push([e.to,e.v,w]);else if(e.k==="magic")magic[e.x]="m";else if(e.k==="phys")magic[e.x]="p";else if(e.k==="critx")critx[e.x]=(critx[e.x]||0)+e.p*w;else if(e.k==="asd")asd.push([e.p*w,e.max*w]);else cnd.push([e,f.if,w])}};
   for(const k in pts){if(k==="root")continue;const p="xyz".indexOf(k[0]),t=C.paths[p]?.talents[+k.slice(1)-1];if(!t||!pts[k]||!t[7])continue;const w=Math.min(1,pts[k]/t[1]);total+=t[7].length+t[8];cover+=t[7].length;
     if(+k.slice(1)>14)continue;
-    for(const f of t[7]){if(f.on==="n"){(own[k]??=[]).push(f.v*w);continue}
-      if(f.on!=="x"){trig.push({f,w});if(f.e.some(e=>e.k==="cc"))slow=true;continue}
-      for(const e of f.e)if(e.k==="conv")conv.push([e.to,e.v,w]);else if(e.k==="magic")magic[e.x]="m";else if(e.k==="phys")magic[e.x]="p";else if(e.k==="critx")critx[e.x]=(critx[e.x]||0)+e.p*w;else if(e.k==="asd")asd.push([e.p*w,e.max*w]);else cnd.push([e,f.if,w])}}
+    feed(k,t[7],w)}
+  for(const c of C.combos||[])if(COMBO?COMBO===c:comboOn(C,pts,c))feed("",c[2].filter(f=>f.on!=="n"),1);
   let shieldUp=0,uses={},DPS=0,kills=.3,atk=1,out={};
   const prob=c=>{if(!c)return 1;switch(c[0]){case"cc":return slow?.45:.15;case"slow":return slow?.65:.15;case"elite":return .12;case"low":return Math.min(1,c[1]/100);case"high":return 1-c[1]/100;case"shield":return shieldUp;case"used":return Math.min(1,(uses[c[1]]||.08)*c[2]);case"near":return ranged?.6:.9;case"mark":return .5;case"dot":return .7;case"myhigh":return .75;case"mylow":return .2;default:return .5}};
   const rank=k=>{const i=k==="R"?3:C.order.indexOf(k);return RANK[i].filter(x=>x<=L).length};
@@ -167,6 +175,26 @@ function bestTree(id,p,L,items){
   const C=GAME.champs[id],n=Math.min(L,200);let best=null;const all=[];
   for(const a of[6,7])for(const b of n>51?[8,9,10]:[8])for(const c of n>111?[12,13]:[12]){const pts=spend(C,p,n,[a,b,c]),r=simulate(id,L,items,pts),s=score(r);all.push({ch:[a,b,c],s,r,pts});if(!best||s>best.s)best=all.at(-1)}
   return{...best,all};
+}
+/* Meilleur arbre en acceptant de piocher dans un autre chemin pour activer une ou deux combinaisons. can(k) : talent accessible. */
+function bestMix(id,L,items,can=()=>true){
+  const C=GAME.champs[id],n=Math.min(L,200),cs=(C.combos||[]).filter(c=>c[2].length&&!c[3]&&c[1].every(can)),sets=[[]],seen=new Set();let best=null;
+  cs.forEach((c,i)=>{sets.push([c]);for(let j=i+1;j<cs.length;j++)sets.push([c,cs[j]])});
+  const cost=t=>t[2]/t[1];
+  for(let p=0;p<3;p++)for(const set of sets){
+    const need=[...new Set(set.flatMap(c=>c[1]))],o={};let left=n,ok=true;
+    for(const q of[0,1,2]){if(q===p)continue;const k="xyz"[q],T=C.paths[q].talents;let used=0;
+      for(const i of need.filter(x=>x[0]===k).map(x=>+x.slice(1)).sort((a,b)=>a-b)){const t=T[i-1];
+        for(let j=1;j<i&&used<t[3];j++){const f=T[j-1];if(!can(k+j)||f[3]>used||(j>7&&j<11))continue;const r=Math.min(f[1]-(o[k+j]||0),Math.ceil((t[3]-used)/cost(f)-1e-9));if(r>0){o[k+j]=(o[k+j]||0)+r;used+=r*cost(f);left-=r*cost(f)}}
+        if(used<t[3]){ok=false;break}const add=t[1]-(o[k+i]||0);o[k+i]=t[1];used+=add*cost(t);left-=add*cost(t)}}
+    if(!ok||left<0||(set.length&&left<n/2))continue;
+    const T=C.paths[p].talents,k="xyz"[p];
+    for(const a of[6,7])for(const b of n>51?[8,9,10]:[8])for(const c of n>111?[12,13]:[12]){
+      const pts={...o};let l=left,used=0;
+      for(const i of[1,2,3,4,5,a,b,11,13-a,c,25-c,14]){const t=T[i-1];if(!can(k+i)||t[3]>used)continue;const r=Math.min(t[1],Math.floor(l/cost(t)+1e-9));if(r>0){pts[k+i]=r;l-=r*cost(t);used+=r*cost(t)}}
+      const key=Object.entries(pts).sort().join();if(seen.has(key)||!set.every(c=>comboOn(C,pts,c)))continue;seen.add(key);
+      const r=simulate(id,L,items,pts);if(!best||r.xph>best.r.xph)best={p,pts,r,combos:C.combos.filter(c=>comboOn(C,pts,c))}}}
+  return best;
 }
 /* Le résultat dépend d'hypothèses : on le recalcule avec des groupes plus ou moins grands et des talents plus ou moins forts.
    Un chemin n'est annoncé meilleur que s'il gagne dans la plupart des cas. */

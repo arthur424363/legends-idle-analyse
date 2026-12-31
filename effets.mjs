@@ -89,6 +89,14 @@ export function talent(paragraphs) {
   }
   return { fx: out, miss };
 }
+// Combinaison : même langage qu'un talent, mais plusieurs phrases dans un seul paragraphe.
+export function combo(s) {
+  const parts = s.replace(/En éliminant avec/g, "En tuant avec").split(/\. (?=[A-ZÀÉ])(?!Délai de récupération(?: :| de \d)|Sur le même monstre)/);
+  const r = talent(parts), n = s.match(/jusqu['’]à (\d+) cumuls/);
+  // « 2 % pendant 3 s, jusqu'à 4 cumuls » : les cumuls ne sont pas toujours dits dans la même proposition.
+  if (n) for (const f of r.fx) for (const e of f.e ?? []) if (e.k === "buff" && e.st === 1) e.st = +n[1];
+  return r;
+}
 // Échelle des nombres affichés, selon le niveau (page « Attributs par niveau »).
 export const scale = L => 1621 ** (((Math.min(L, 1000) - 1) / 999) ** 1.08);
 
