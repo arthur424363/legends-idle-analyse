@@ -205,6 +205,8 @@ const EXTRA={"kayn y10":[{on:"K",e:[{k:"next",x:"Q",T:4,p:.05},{k:"next",x:"W",T
 /* Coût d’un talent selon son rang. Les sommets coûtent 40 puis 60 points. */
 const tcost=(t,r)=>Array.isArray(t[2])?(r>=2?100:r?40:0):t[2]/t[1]*r;
 const trank=(t,n)=>Array.isArray(t[2])?(n>=100?2:n>=40?1:0):Math.min(t[1],Math.floor(n/(t[2]/t[1])+1e-9));
+/* Coup bonus réservé aux attaques, ou donné une seule fois par combat. */
+for(const k of["serpents-fang","sundered-sky"])IT[k]={...IT[k],hand:1};IT["umbral-glaive"]={...IT["umbral-glaive"],once:1};
 /* Champions : soin ou bouclier de leur kit (utile aux objets qui y réagissent), contrôle, immobilisation, et tir à 600 unités ou plus. */
 const KITHS={darius:u=>u.Q,garen:u=>u.W,irelia:u=>u.Q,locke:u=>u.W,lulu:u=>u.E*.3,lux:u=>u.W*2,sion:u=>u.W,yone:u=>u.W,kayn:u=>u.E,yasuo:()=>.08};
 const CCS={ahri:"E","aurelion-sol":"QR",braum:"QR",darius:"EW",draven:"E",galio:"WER",irelia:"ER",kayn:"W",locke:"QR",lulu:"QR",lux:"QE",singed:"WE",sion:"QER",twitch:"W",yasuo:"R",yone:"R",zeri:"W"},IMM={ahri:"E","aurelion-sol":"QR",braum:"R",darius:"E",draven:"E",galio:"WER",irelia:"E",lulu:"R",lux:"Q",singed:"E",sion:"QER",yasuo:"R",yone:"R"},FAR=/^(ahri|lux|ezreal|locke|zeri|lulu|twitch|draven)$/;
@@ -369,7 +371,7 @@ function simulate(id,L,items,pts){
       if(p.nth)put("objets",capv(p.nth[1]+ev2(p.nth[2],s),p.nthCap)*(p.en?(p.en>1?a*p.en/100:0)+Math.min(1,tf*515/2400)/F:a*rep/p.nth[0])*p.nth[4]*(ranged?p.nth[5]:1)*ty(p.nth[3])*cI,undefined,p.nth[4]);if(p.sb)put("objets",capv(p.sb[0]+ev2(p.sb[1],s),p.sbCap&&p.sbCap+1.0*s.A0)*Math.min(a+kh,Object.values(nu).reduce((x,y)=>x+y,0),.6)*ty(p.sb[2])*cI);
       if(p.cl)put("objets",ad*p.cl*(ranged?.5:1)*1.2*(a+kh)*cI*RA,undefined,0);if(p.cl2)put("objets",H*p.cl2*(ranged?.5:1)*1*(a+kh)*cI*RA,undefined,0);if(p.aura)put("objets",(p.aura[0]+ev2(p.aura[1],s))*T3*.85*ty(p.aura[2])*cI,undefined,T3);
       if(p.burn){let v=p.burn[0]+ev2(p.burn[1],s);if(p.cap)v=Math.min(v,p.cap);put("objets",v*Math.min(T3,(hitsS+procs+(id==="aurelion-sol"?1:0))*3)*(1+(q.dt||0))*ty(p.burn[2])*cI,undefined,T3)}
-      if(p.sp)put("objets",capv((p.sp[1]+ev2(p.sp[2],s))*(ranged&&p.spR||1),p.spCap)*(p.sp[4]||1)/(p.sp[0]*(1+(q.ci||0))+1.5)*ty(p.sp[3])*cI,undefined,p.sp[4]||1);if(p.mob)put("objets",(p.mob[0]+ev2(p.mob[1],s))*Math.max(kills,.2)*ty(p.mob[2])*cI);if(p.ult)put("objets",(p.ult[0]+ev2(p.ult[1],s))*(nu.R||0)*T3*ty(p.ult[2])*cI,undefined,T3);if(p.hurt)put("objets",(p.hurt[0]+ev2(p.hurt[1],s))*1.3*ty(p.hurt[2])*cI)}
+      if(p.sp)put("objets",capv((p.sp[1]+ev2(p.sp[2],s))*(ranged&&p.spR||1),p.spCap)*(p.sp[4]||1)/(p.sp[0]*(1+(q.ci||0))+1.5)*ty(p.sp[3])*cI,undefined,p.sp[4]||1);if(p.mob)put("objets",(p.mob[0]+ev2(p.mob[1],s))*(p.once?1/F:Math.min(Math.max(kills,.2),p.hand?a+kh:9))*ty(p.mob[2])*cI);if(p.ult)put("objets",(p.ult[0]+ev2(p.ult[1],s))*(nu.R||0)*T3*ty(p.ult[2])*cI,undefined,T3);if(p.hurt)put("objets",(p.hurt[0]+ev2(p.hurt[1],s))*1.3*ty(p.hurt[2])*cI)}
     if(has("bleed"))put("objets",auto*cr*S("bleed"));if(has("mor"))out.objets=(out.objets||0)+S("mor")*[..."QWER"].reduce((x,k)=>x+(C.spells[k].g.some(G=>G.t==="m")?out[k]||0:0),0);
     /* dégâts propres des talents */
     for(const[v,t,r,k,d,f,m=1]of dmg){const o=ev2(v,s)*TAL*cS*(k==="dot"?1+(q.dt||0):1)*ty(t);if(f.on==="h"||f.on==="u")hitK[f.x]=(hitK[f.x]||0)+o*all*(f.every?1/f.every:1);put("talents",o*r*eff(o),d,m)}
@@ -830,6 +832,8 @@ const EXTRA={"kayn y10":[{on:"K",e:[{k:"next",x:"Q",T:4,p:.05},{k:"next",x:"W",T
 /* Coût d’un talent selon son rang. Les sommets coûtent 40 puis 60 points. */
 const tcost=(t,r)=>Array.isArray(t[2])?(r>=2?100:r?40:0):t[2]/t[1]*r;
 const trank=(t,n)=>Array.isArray(t[2])?(n>=100?2:n>=40?1:0):Math.min(t[1],Math.floor(n/(t[2]/t[1])+1e-9));
+/* Coup bonus réservé aux attaques, ou donné une seule fois par combat. */
+for(const k of["serpents-fang","sundered-sky"])IT[k]={...IT[k],hand:1};IT["umbral-glaive"]={...IT["umbral-glaive"],once:1};
 /* Champions : soin ou bouclier de leur kit (utile aux objets qui y réagissent), contrôle, immobilisation, et tir à 600 unités ou plus. */
 const KITHS={darius:u=>u.Q,garen:u=>u.W,irelia:u=>u.Q,locke:u=>u.W,lulu:u=>u.E*.3,lux:u=>u.W*2,sion:u=>u.W,yone:u=>u.W,kayn:u=>u.E,yasuo:()=>.08};
 const CCS={ahri:"E","aurelion-sol":"QR",braum:"QR",darius:"EW",draven:"E",galio:"WER",irelia:"ER",kayn:"W",locke:"QR",lulu:"QR",lux:"QE",singed:"WE",sion:"QER",twitch:"W",yasuo:"R",yone:"R",zeri:"W"},IMM={ahri:"E","aurelion-sol":"QR",braum:"R",darius:"E",draven:"E",galio:"WER",irelia:"E",lulu:"R",lux:"Q",singed:"E",sion:"QER",yasuo:"R",yone:"R"},FAR=/^(ahri|lux|ezreal|locke|zeri|lulu|twitch|draven)$/;
@@ -994,7 +998,7 @@ function simulate(id,L,items,pts){
       if(p.nth)put("objets",capv(p.nth[1]+ev2(p.nth[2],s),p.nthCap)*(p.en?(p.en>1?a*p.en/100:0)+Math.min(1,tf*515/2400)/F:a*rep/p.nth[0])*p.nth[4]*(ranged?p.nth[5]:1)*ty(p.nth[3])*cI,undefined,p.nth[4]);if(p.sb)put("objets",capv(p.sb[0]+ev2(p.sb[1],s),p.sbCap&&p.sbCap+1.0*s.A0)*Math.min(a+kh,Object.values(nu).reduce((x,y)=>x+y,0),.6)*ty(p.sb[2])*cI);
       if(p.cl)put("objets",ad*p.cl*(ranged?.5:1)*1.2*(a+kh)*cI*RA,undefined,0);if(p.cl2)put("objets",H*p.cl2*(ranged?.5:1)*1*(a+kh)*cI*RA,undefined,0);if(p.aura)put("objets",(p.aura[0]+ev2(p.aura[1],s))*T3*.85*ty(p.aura[2])*cI,undefined,T3);
       if(p.burn){let v=p.burn[0]+ev2(p.burn[1],s);if(p.cap)v=Math.min(v,p.cap);put("objets",v*Math.min(T3,(hitsS+procs+(id==="aurelion-sol"?1:0))*3)*(1+(q.dt||0))*ty(p.burn[2])*cI,undefined,T3)}
-      if(p.sp)put("objets",capv((p.sp[1]+ev2(p.sp[2],s))*(ranged&&p.spR||1),p.spCap)*(p.sp[4]||1)/(p.sp[0]*(1+(q.ci||0))+1.5)*ty(p.sp[3])*cI,undefined,p.sp[4]||1);if(p.mob)put("objets",(p.mob[0]+ev2(p.mob[1],s))*Math.max(kills,.2)*ty(p.mob[2])*cI);if(p.ult)put("objets",(p.ult[0]+ev2(p.ult[1],s))*(nu.R||0)*T3*ty(p.ult[2])*cI,undefined,T3);if(p.hurt)put("objets",(p.hurt[0]+ev2(p.hurt[1],s))*1.3*ty(p.hurt[2])*cI)}
+      if(p.sp)put("objets",capv((p.sp[1]+ev2(p.sp[2],s))*(ranged&&p.spR||1),p.spCap)*(p.sp[4]||1)/(p.sp[0]*(1+(q.ci||0))+1.5)*ty(p.sp[3])*cI,undefined,p.sp[4]||1);if(p.mob)put("objets",(p.mob[0]+ev2(p.mob[1],s))*(p.once?1/F:Math.min(Math.max(kills,.2),p.hand?a+kh:9))*ty(p.mob[2])*cI);if(p.ult)put("objets",(p.ult[0]+ev2(p.ult[1],s))*(nu.R||0)*T3*ty(p.ult[2])*cI,undefined,T3);if(p.hurt)put("objets",(p.hurt[0]+ev2(p.hurt[1],s))*1.3*ty(p.hurt[2])*cI)}
     if(has("bleed"))put("objets",auto*cr*S("bleed"));if(has("mor"))out.objets=(out.objets||0)+S("mor")*[..."QWER"].reduce((x,k)=>x+(C.spells[k].g.some(G=>G.t==="m")?out[k]||0:0),0);
     /* dégâts propres des talents */
     for(const[v,t,r,k,d,f,m=1]of dmg){const o=ev2(v,s)*TAL*cS*(k==="dot"?1+(q.dt||0):1)*ty(t);if(f.on==="h"||f.on==="u")hitK[f.x]=(hitK[f.x]||0)+o*all*(f.every?1/f.every:1);put("talents",o*r*eff(o),d,m)}
