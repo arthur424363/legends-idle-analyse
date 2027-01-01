@@ -105,6 +105,7 @@ button.link,.zb{color:#8cc0ff}button.link:hover,.zb:hover{background:none}summar
 .combos{margin-bottom:22px}.tal .duo{display:flex;gap:3px;flex:none}.tal .duo .ti{display:block}.con{background:var(--panel);box-shadow:inset 3px 0 0 var(--gold);padding-left:10px!important}
 .best .hh{align-items:center}.tiles3{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:12px 0}.bbl{list-style:none;padding:0;margin:14px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}.bbl li{display:flex;gap:10px;align-items:center;border:1px solid var(--grid);background:var(--surface);padding:8px;min-width:0}.bbl li.has{border-color:var(--gold)}.bbl li>div{min-width:0}.bbl .tag{margin-left:6px}.ordre{list-style:decimal;padding-left:22px}
 .but{border-left:3px solid var(--gold);padding:4px 0 4px 14px;margin:14px 0}.but ul{margin:6px 0 0}
+.styl{list-style:none;margin:10px 0;padding:0;display:grid;gap:10px}.styl>li{border:1px solid var(--line,#2a3b52);border-radius:8px;padding:10px 12px;min-width:0}.styl .sh{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.styl .gap{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}.styl .ics{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.tagm{border:1px solid currentColor;border-radius:999px;padding:1px 8px;font-size:12px;opacity:.8}.tagm.on{color:var(--gold);opacity:1}
 </style>
 </head>
 <body>
@@ -489,18 +490,22 @@ function gemItem(ids,pick,perf){const s={};for(const k of ids){const g=gemKind(k
 function bestGems(ids,val,perf){const pick={a:["ad","as"],d:["hp","ar"],b:["ms","ah"]};for(let n=0;n<2;n++)for(const g of["a","d","b"]){if(!ids.some(k=>gemKind(k)===g))continue;const o=Object.keys(GEM[g]).map(q=>[q,val(gemItem(ids,{...pick,[g]:[q,q]},0))]).sort((a,b)=>b[1]-a[1]);pick[g]=[o[0][0],o[1][0]]}return pick}
 /* Production, réduite si le champion ne survit pas : safe compte les dégâts du camp et du boss, avec une marge. */
 const worth=(r,need)=>prod(r)*(r.safe<need?(Math.max(.05,r.safe/need))**1.5:1);
+/* Styles : un build a un style quand au moins STYN de ses objets, hors bottes, sont de ce type. */
+const STYLES={ad:"Dégâts d’attaque",cr:"Critique",as:"Vitesse d’attaque et impact",ap:"Puissance magique",hp:"PV et résistance"},STYN=4;
+const inStyle=(k,y)=>{const d=GAME.stats[k];if(!d||d.boots)return false;const s=d.s,af=s.af&&!s.ad&&!s.ap;if(af&&!s.as&&!s.cr)return y==="ad"||y==="ap";return y===(s.cr&&(s.ad||s.as||s.ap)?"cr":s.ap&&!s.ad?"ap":s.as?"as":s.ad||s.le?"ad":s.ap?"ap":"hp")};
+const styleOf=ids=>Object.keys(STYLES).find(y=>ids.filter(k=>inStyle(k,y)).length>=STYN)||"";
 /* Recherche sans aucun build de départ : on remplit case par case, on échange, on refait l’arbre, puis on secoue le résultat pour sortir des impasses. */
-function* bestBuild(id,L,{need=1,can=()=>true,perf=PERF,shakes=3,salt=0,starts=null}={}){
+function* bestBuild(id,L,{need=1,can=()=>true,perf=PERF,shakes=3,salt=0,starts=null,sty=""}={}){
   const C=GAME.champs[id],pool=buildPool(L),it=Object.fromEntries(pool.map(k=>[k,buildItem(k,L,perf)])),boots=pool.filter(isBoots);let gear=pool.filter(k=>!isBoots(k)),short=false,gem=null,seed=id.length*7919+L*104729+1+salt*15485863;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
-  const mk=b=>gem?[...b.map(k=>it[k]),gemItem(b,gem,perf)]:b.map(k=>it[k]),sim=(b,p)=>simulate(id,L,mk(b),p),val=(b,p)=>worth(sim(b,p),need),nG=b=>b.filter(k=>!isBoots(k)).length,top6=Math.min(6,gear.length);
+  const mk=b=>gem?[...b.map(k=>it[k]),gemItem(b,gem,perf)]:b.map(k=>it[k]),sim=(b,p)=>simulate(id,L,mk(b),p),val=(b,p)=>worth(sim(b,p),need),nG=b=>b.filter(k=>!isBoots(k)).length,top6=Math.min(6,gear.length),/* avec un style imposé, un build doit toujours pouvoir atteindre STYN objets de ce style */okS=b=>!sty||b.filter(k=>inStyle(k,sty)).length+Math.max(0,top6-nG(b))>=STYN;
   const tree=(b,fine)=>{const m=mk(b);return bestMix(id,L,m,can,fine,p=>worth(simulate(id,L,m,p),need)).pts};
   const climb=function*(b,pts,rounds){
     let cur=val(b,pts);
-    while(nG(b)<top6){let m=null;for(const k of gear){if(b.includes(k))continue;const v=val([...b,k],pts);if(!m||v>m.v)m={k,v}}b=[...b,m.k];cur=m.v;yield}
+    while(nG(b)<top6){let m=null;for(const k of gear){if(b.includes(k)||!okS([...b,k]))continue;const v=val([...b,k],pts);if(!m||v>m.v)m={k,v}}b=[...b,m.k];cur=m.v;yield}
     if(!b.some(isBoots)&&boots.length){let m=null;for(const k of boots){const v=val([...b,k],pts);if(!m||v>m.v)m={k,v}}b=[...b,m.k];cur=m.v}
-    if(!short){const g=gear.map(k=>{let m=0;for(let i=0;i<b.length;i+=2)if(!isBoots(b[i])){const n=b.slice();n[i]=k;m=Math.max(m,val(n,pts))}return[k,m]}).sort((x,y)=>y[1]-x[1]);gear=g.slice(0,70).map(x=>x[0]);for(const k of b)if(!isBoots(k)&&!gear.includes(k))gear.push(k);short=true;yield}
+    if(!short){const g=gear.map(k=>{let m=0;for(let i=0;i<b.length;i+=2)if(!isBoots(b[i])){const n=b.slice();n[i]=k;m=Math.max(m,val(n,pts))}return[k,m]}).sort((x,y)=>y[1]-x[1]);gear=g.slice(0,70).map(x=>x[0]);if(sty)for(const x of g.filter(x=>inStyle(x[0],sty)).slice(0,20))if(!gear.includes(x[0]))gear.push(x[0]);for(const k of b)if(!isBoots(k)&&!gear.includes(k))gear.push(k);short=true;yield}
     for(let n=0;n<rounds;n++){let moved=false;const t=tree(b,false),v=val(b,t);if(v>cur*1.0005){pts=t;cur=v;moved=true}yield;
-      for(let i=0;i<b.length;i++){let m=null;for(const k of isBoots(b[i])?boots:gear){if(b.includes(k))continue;const q=b.slice();q[i]=k;const w=val(q,pts);if(w>cur*1.0005&&(!m||w>m.w))m={q,w}}if(m){b=m.q;cur=m.w;moved=true}yield}
+      for(let i=0;i<b.length;i++){let m=null;for(const k of isBoots(b[i])?boots:gear){if(b.includes(k))continue;const q=b.slice();q[i]=k;if(!okS(q))continue;const w=val(q,pts);if(w>cur*1.0005&&(!m||w>m.w))m={q,w}}if(m){b=m.q;cur=m.w;moved=true}yield}
       if(!moved)break}
     return{b,pts,v:cur}};
   let top=null;
@@ -510,12 +515,25 @@ function* bestBuild(id,L,{need=1,can=()=>true,perf=PERF,shakes=3,salt=0,starts=n
   /* un départ par chemin : l’arbre donne une direction, les objets sont choisis ensuite, tous */
   for(const p of[0,1,2]){short=false;gear=pool.filter(k=>!isBoots(k));const t=spend(C,p,L,[6,8,12]);for(const k in t)if(!can(k))delete t[k];while(!legal(C,t)){const k=Object.keys(t).sort((a,b)=>+b.slice(1)-+a.slice(1))[0];delete t[k]}const x=yield*climb([],t,5);x.gear=gear;if(!top||x.v>top.v)top=x;yield}
   gear=top.gear;const g0=bestGems(top.b,g=>worth(simulate(id,L,[...top.b.map(k=>it[k]),g],top.pts),need),perf);gem=g0;top.v=val(top.b,top.pts);
-  for(let n=0;n<shakes;n++){const b=top.b.slice();for(let j=0;j<2;j++){const i=Math.floor(rnd()*b.length);if(isBoots(b[i]))continue;const f=gear.filter(k=>!b.includes(k));b[i]=f[Math.floor(rnd()*Math.min(25,f.length))]||b[i]}const x=yield*climb(b,top.pts,4);if(x.v>top.v*1.0002)top=x;yield}
+  for(let n=0;n<shakes;n++){const b=top.b.slice();for(let j=0;j<2;j++){const i=Math.floor(rnd()*b.length);if(isBoots(b[i]))continue;const f=gear.filter(k=>!b.includes(k));const o=b[i];b[i]=f[Math.floor(rnd()*Math.min(25,f.length))]||o;if(!okS(b))b[i]=o}const x=yield*climb(b,top.pts,4);if(x.v>top.v*1.0002)top=x;yield}
   { const f=tree(top.b,true),v=val(top.b,f);if(v>top.v){top.pts=f;top.v=v}yield;const x=yield*climb(top.b,top.pts,2);if(x.v>top.v)top=x;gem=bestGems(top.b,g=>worth(simulate(id,L,[...top.b.map(k=>it[k]),g],top.pts),need),perf) }
   return{ids:top.b,pts:top.pts,gem,items:mk(top.b),r:sim(top.b,top.pts),combos:(C.combos||[]).filter(c=>comboOn(C,top.pts,c))};
 }
+/* Compare des équipements donnés à conditions égales : même niveau, même zone, même qualité, meilleur arbre pour chacun. */
+function* rateBuilds(q){
+  const z=GAME.zones.find(x=>x.id===q.zone),C=GAME.champs[q.id],a=[HZ,T3,WALK,BONUS,PERF],out=[];
+  for(const e of q.list){[HZ,T3,WALK,BONUS,PERF]=[z,2.2*(z&&z.fam>4?1.4:1),q.walk,[1,1],q.perf?1:0];
+    try{const ids=e.i.filter(k=>GAME.stats[k]&&GAME.stats[k].band<=q.L),base=ids.map(k=>buildItem(k,q.L,PERF));
+      if(ids.length<e.i.length){out.push(null);continue}
+      const w=(m,p)=>worth(simulate(q.id,q.L,m,p),1);let pts=e.t&&legal(C,e.t)&&spent(C,e.t)<=q.L?polish(q.id,q.L,base,e.t,()=>true,p=>w(base,p),1):bestMix(q.id,q.L,base,()=>true,true,p=>w(base,p)).pts;
+      const gem=bestGems(ids,g=>w([...base,g],pts),PERF),m=[...base,gemItem(ids,gem,PERF)],r=simulate(q.id,q.L,m,pts);out.push({kph:r.kph,prod:worth(r,1),safe:r.safe,pts})
+    }finally{[HZ,T3,WALK,BONUS,PERF]=a}
+    yield}
+  return{list:out};
+}
 /* Demande complète de la page. need : marge de survie exigée. now : équipement actuel, seulement pour afficher l’écart. */
 function* searchBuild(q){
+  if(q.list)return yield*rateBuilds(q);
   const z=GAME.zones.find(x=>x.id===q.zone),C=GAME.champs[q.id],a=[HZ,T3,WALK,BONUS,PERF],st0=STACK;HZ=z;T3=2.2*(z&&z.fam>4?1.4:1);WALK=q.walk;BONUS=[1,1];PERF=q.perf?1:0;
   try{
     const b=yield*bestBuild(q.id,q.L,{need:q.need||1,perf:PERF,starts:q.starts}),R=b.r,out={ids:b.ids,pts:b.pts,gem:b.gem,combos:b.combos.map(c=>c[0]),pool:buildPool(q.L).length,r:{kph:R.kph,xph:R.xph,gph:R.gph,walk:R.walk,fight:R.fight,pot:R.pot,soinH:R.soinH,shot:R.shot,shotK:R.shotK,safe:R.safe,lossB:R.lossB,lossC:R.lossC,Tb:R.Tb,fam:(z&&z.fam)||3,stats:R.stats}};
@@ -1121,18 +1139,22 @@ function gemItem(ids,pick,perf){const s={};for(const k of ids){const g=gemKind(k
 function bestGems(ids,val,perf){const pick={a:["ad","as"],d:["hp","ar"],b:["ms","ah"]};for(let n=0;n<2;n++)for(const g of["a","d","b"]){if(!ids.some(k=>gemKind(k)===g))continue;const o=Object.keys(GEM[g]).map(q=>[q,val(gemItem(ids,{...pick,[g]:[q,q]},0))]).sort((a,b)=>b[1]-a[1]);pick[g]=[o[0][0],o[1][0]]}return pick}
 /* Production, réduite si le champion ne survit pas : safe compte les dégâts du camp et du boss, avec une marge. */
 const worth=(r,need)=>prod(r)*(r.safe<need?(Math.max(.05,r.safe/need))**1.5:1);
+/* Styles : un build a un style quand au moins STYN de ses objets, hors bottes, sont de ce type. */
+const STYLES={ad:"Dégâts d’attaque",cr:"Critique",as:"Vitesse d’attaque et impact",ap:"Puissance magique",hp:"PV et résistance"},STYN=4;
+const inStyle=(k,y)=>{const d=GAME.stats[k];if(!d||d.boots)return false;const s=d.s,af=s.af&&!s.ad&&!s.ap;if(af&&!s.as&&!s.cr)return y==="ad"||y==="ap";return y===(s.cr&&(s.ad||s.as||s.ap)?"cr":s.ap&&!s.ad?"ap":s.as?"as":s.ad||s.le?"ad":s.ap?"ap":"hp")};
+const styleOf=ids=>Object.keys(STYLES).find(y=>ids.filter(k=>inStyle(k,y)).length>=STYN)||"";
 /* Recherche sans aucun build de départ : on remplit case par case, on échange, on refait l’arbre, puis on secoue le résultat pour sortir des impasses. */
-function* bestBuild(id,L,{need=1,can=()=>true,perf=PERF,shakes=3,salt=0,starts=null}={}){
+function* bestBuild(id,L,{need=1,can=()=>true,perf=PERF,shakes=3,salt=0,starts=null,sty=""}={}){
   const C=GAME.champs[id],pool=buildPool(L),it=Object.fromEntries(pool.map(k=>[k,buildItem(k,L,perf)])),boots=pool.filter(isBoots);let gear=pool.filter(k=>!isBoots(k)),short=false,gem=null,seed=id.length*7919+L*104729+1+salt*15485863;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
-  const mk=b=>gem?[...b.map(k=>it[k]),gemItem(b,gem,perf)]:b.map(k=>it[k]),sim=(b,p)=>simulate(id,L,mk(b),p),val=(b,p)=>worth(sim(b,p),need),nG=b=>b.filter(k=>!isBoots(k)).length,top6=Math.min(6,gear.length);
+  const mk=b=>gem?[...b.map(k=>it[k]),gemItem(b,gem,perf)]:b.map(k=>it[k]),sim=(b,p)=>simulate(id,L,mk(b),p),val=(b,p)=>worth(sim(b,p),need),nG=b=>b.filter(k=>!isBoots(k)).length,top6=Math.min(6,gear.length),/* avec un style imposé, un build doit toujours pouvoir atteindre STYN objets de ce style */okS=b=>!sty||b.filter(k=>inStyle(k,sty)).length+Math.max(0,top6-nG(b))>=STYN;
   const tree=(b,fine)=>{const m=mk(b);return bestMix(id,L,m,can,fine,p=>worth(simulate(id,L,m,p),need)).pts};
   const climb=function*(b,pts,rounds){
     let cur=val(b,pts);
-    while(nG(b)<top6){let m=null;for(const k of gear){if(b.includes(k))continue;const v=val([...b,k],pts);if(!m||v>m.v)m={k,v}}b=[...b,m.k];cur=m.v;yield}
+    while(nG(b)<top6){let m=null;for(const k of gear){if(b.includes(k)||!okS([...b,k]))continue;const v=val([...b,k],pts);if(!m||v>m.v)m={k,v}}b=[...b,m.k];cur=m.v;yield}
     if(!b.some(isBoots)&&boots.length){let m=null;for(const k of boots){const v=val([...b,k],pts);if(!m||v>m.v)m={k,v}}b=[...b,m.k];cur=m.v}
-    if(!short){const g=gear.map(k=>{let m=0;for(let i=0;i<b.length;i+=2)if(!isBoots(b[i])){const n=b.slice();n[i]=k;m=Math.max(m,val(n,pts))}return[k,m]}).sort((x,y)=>y[1]-x[1]);gear=g.slice(0,70).map(x=>x[0]);for(const k of b)if(!isBoots(k)&&!gear.includes(k))gear.push(k);short=true;yield}
+    if(!short){const g=gear.map(k=>{let m=0;for(let i=0;i<b.length;i+=2)if(!isBoots(b[i])){const n=b.slice();n[i]=k;m=Math.max(m,val(n,pts))}return[k,m]}).sort((x,y)=>y[1]-x[1]);gear=g.slice(0,70).map(x=>x[0]);if(sty)for(const x of g.filter(x=>inStyle(x[0],sty)).slice(0,20))if(!gear.includes(x[0]))gear.push(x[0]);for(const k of b)if(!isBoots(k)&&!gear.includes(k))gear.push(k);short=true;yield}
     for(let n=0;n<rounds;n++){let moved=false;const t=tree(b,false),v=val(b,t);if(v>cur*1.0005){pts=t;cur=v;moved=true}yield;
-      for(let i=0;i<b.length;i++){let m=null;for(const k of isBoots(b[i])?boots:gear){if(b.includes(k))continue;const q=b.slice();q[i]=k;const w=val(q,pts);if(w>cur*1.0005&&(!m||w>m.w))m={q,w}}if(m){b=m.q;cur=m.w;moved=true}yield}
+      for(let i=0;i<b.length;i++){let m=null;for(const k of isBoots(b[i])?boots:gear){if(b.includes(k))continue;const q=b.slice();q[i]=k;if(!okS(q))continue;const w=val(q,pts);if(w>cur*1.0005&&(!m||w>m.w))m={q,w}}if(m){b=m.q;cur=m.w;moved=true}yield}
       if(!moved)break}
     return{b,pts,v:cur}};
   let top=null;
@@ -1142,12 +1164,25 @@ function* bestBuild(id,L,{need=1,can=()=>true,perf=PERF,shakes=3,salt=0,starts=n
   /* un départ par chemin : l’arbre donne une direction, les objets sont choisis ensuite, tous */
   for(const p of[0,1,2]){short=false;gear=pool.filter(k=>!isBoots(k));const t=spend(C,p,L,[6,8,12]);for(const k in t)if(!can(k))delete t[k];while(!legal(C,t)){const k=Object.keys(t).sort((a,b)=>+b.slice(1)-+a.slice(1))[0];delete t[k]}const x=yield*climb([],t,5);x.gear=gear;if(!top||x.v>top.v)top=x;yield}
   gear=top.gear;const g0=bestGems(top.b,g=>worth(simulate(id,L,[...top.b.map(k=>it[k]),g],top.pts),need),perf);gem=g0;top.v=val(top.b,top.pts);
-  for(let n=0;n<shakes;n++){const b=top.b.slice();for(let j=0;j<2;j++){const i=Math.floor(rnd()*b.length);if(isBoots(b[i]))continue;const f=gear.filter(k=>!b.includes(k));b[i]=f[Math.floor(rnd()*Math.min(25,f.length))]||b[i]}const x=yield*climb(b,top.pts,4);if(x.v>top.v*1.0002)top=x;yield}
+  for(let n=0;n<shakes;n++){const b=top.b.slice();for(let j=0;j<2;j++){const i=Math.floor(rnd()*b.length);if(isBoots(b[i]))continue;const f=gear.filter(k=>!b.includes(k));const o=b[i];b[i]=f[Math.floor(rnd()*Math.min(25,f.length))]||o;if(!okS(b))b[i]=o}const x=yield*climb(b,top.pts,4);if(x.v>top.v*1.0002)top=x;yield}
   { const f=tree(top.b,true),v=val(top.b,f);if(v>top.v){top.pts=f;top.v=v}yield;const x=yield*climb(top.b,top.pts,2);if(x.v>top.v)top=x;gem=bestGems(top.b,g=>worth(simulate(id,L,[...top.b.map(k=>it[k]),g],top.pts),need),perf) }
   return{ids:top.b,pts:top.pts,gem,items:mk(top.b),r:sim(top.b,top.pts),combos:(C.combos||[]).filter(c=>comboOn(C,top.pts,c))};
 }
+/* Compare des équipements donnés à conditions égales : même niveau, même zone, même qualité, meilleur arbre pour chacun. */
+function* rateBuilds(q){
+  const z=GAME.zones.find(x=>x.id===q.zone),C=GAME.champs[q.id],a=[HZ,T3,WALK,BONUS,PERF],out=[];
+  for(const e of q.list){[HZ,T3,WALK,BONUS,PERF]=[z,2.2*(z&&z.fam>4?1.4:1),q.walk,[1,1],q.perf?1:0];
+    try{const ids=e.i.filter(k=>GAME.stats[k]&&GAME.stats[k].band<=q.L),base=ids.map(k=>buildItem(k,q.L,PERF));
+      if(ids.length<e.i.length){out.push(null);continue}
+      const w=(m,p)=>worth(simulate(q.id,q.L,m,p),1);let pts=e.t&&legal(C,e.t)&&spent(C,e.t)<=q.L?polish(q.id,q.L,base,e.t,()=>true,p=>w(base,p),1):bestMix(q.id,q.L,base,()=>true,true,p=>w(base,p)).pts;
+      const gem=bestGems(ids,g=>w([...base,g],pts),PERF),m=[...base,gemItem(ids,gem,PERF)],r=simulate(q.id,q.L,m,pts);out.push({kph:r.kph,prod:worth(r,1),safe:r.safe,pts})
+    }finally{[HZ,T3,WALK,BONUS,PERF]=a}
+    yield}
+  return{list:out};
+}
 /* Demande complète de la page. need : marge de survie exigée. now : équipement actuel, seulement pour afficher l’écart. */
 function* searchBuild(q){
+  if(q.list)return yield*rateBuilds(q);
   const z=GAME.zones.find(x=>x.id===q.zone),C=GAME.champs[q.id],a=[HZ,T3,WALK,BONUS,PERF],st0=STACK;HZ=z;T3=2.2*(z&&z.fam>4?1.4:1);WALK=q.walk;BONUS=[1,1];PERF=q.perf?1:0;
   try{
     const b=yield*bestBuild(q.id,q.L,{need:q.need||1,perf:PERF,starts:q.starts}),R=b.r,out={ids:b.ids,pts:b.pts,gem:b.gem,combos:b.combos.map(c=>c[0]),pool:buildPool(q.L).length,r:{kph:R.kph,xph:R.xph,gph:R.gph,walk:R.walk,fight:R.fight,pot:R.pot,soinH:R.soinH,shot:R.shot,shotK:R.shotK,safe:R.safe,lossB:R.lossB,lossC:R.lossC,Tb:R.Tb,fam:(z&&z.fam)||3,stats:R.stats}};
@@ -1318,7 +1353,11 @@ simulate=function(id,L,items,pts){
   if(!v){v=simPlain(id,L,items,pts);if(simMemo.size>20000)simMemo.clear();simMemo.set(k,v)}return v;
 };
 /* ---------- recherche du meilleur build ---------- */
-const KB="li-analyse-builds",KV=GAME.changed+"|"+hash(document.getElementById("moteur").textContent);let READY={};try{READY=JSON.parse(document.getElementById("tout").textContent).b||{}}catch{}
+const KB="li-analyse-builds",KV=GAME.changed+"|"+hash(document.getElementById("moteur").textContent);let READY={},NUM=[];try{const x=JSON.parse(document.getElementById("tout").textContent);READY=x.b||{};NUM=x.o||[]}catch{}
+/* Équipements de vraies longues chasses. n : éliminations/h du jeu, c : ce que le calcul donnait pour la même chasse. */
+const MESURE={irelia:{l:114,z:"blue-brambleback",n:908,c:856,i:["overlords-bloodmail","zephyr","youmuus-ghostblade","stridebreaker","hubris","runaans-hurricane","boots-of-swiftness"]},twitch:{l:110,z:"blue-brambleback",n:1033,c:969,i:["runaans-hurricane","infinity-edge","the-collector","galeforce","phantom-dancer","sword-of-the-divine","gluttonous-greaves"]},"aurelion-sol":{l:89,z:"blue-raptors",n:2994,c:2660,i:["twin-shadows","lich-bane","rabadons-deathcap","night-harvester","shadowflame","perplexity","sorcerers-shoes"]},sion:{l:133,z:"top-lane",n:2990,c:2814,i:["hollow-radiance","heartsteel","spirit-of-the-ancient-golem","warmogs-armor","atmas-impaler","overlords-bloodmail","boots-of-swiftness"]}};
+/* Builds de chaque style pour un niveau calculé d’avance. */
+const readStyles=b=>b&&b.s?Object.entries(b.s).map(([y,v])=>{const[i,t]=v.split("|");return{y,i:i.split(".").map(n=>NUM[n]),t:Object.fromEntries(t.split(",").filter(Boolean).map(x=>x.split(".")).map(([k,n])=>[k,+n]))}}):[];
 let perf=0;
 /* Builds calculés d’avance pour les niveaux les plus proches. */
 const near=(id,L,p)=>Object.keys(READY).filter(k=>k.startsWith(id+"|")&&k.endsWith("|"+p)).map(k=>[Math.abs(k.split("|")[1]-L),READY[k]]).sort((a,b)=>a[0]-b[0]).slice(0,3).map(x=>x[1]);
@@ -1614,6 +1653,23 @@ function build3(){
       mix&&base.xph&&mix.r.xph/base.xph>1.02?el("p",{class:"small"},el("b",{},`Meilleur arbre trouvé : +${p100(mix.r.xph/base.xph-1)} d’XP/h. `),treeText(g,mix.pts)+"."):null):null;
     const gemOf=k=>BB.gem?BB.gem[gemKind(k)].slice(0,perf&&!isBoots(k)?2:1).map(q=>GEMN[q]).join(" et "):"",kq=k=>k==="A"?"attaque":k;
     const need1=own&&BB&&BB.pts?Object.keys(BB.pts).filter(k=>k!=="root"&&!canTake(r)(k)).map(k=>talOf(g,k)):[];
+    const ready=readStyles(near(guide,L,perf)[0]),mes=MESURE[guide],stList=BB&&BB.ids?[{i:BB.ids,t:BB.pts},...ready.map(({i,t})=>({i,t})),...(mes?[{i:mes.i}]:[])]:null,
+      ST=stList&&stList.length>1?askBuild({list:stList,id:guide,L,zone:zone1.id,walk:+WALK.toFixed(1),perf}):null;
+    const styleCard=()=>{
+      if(!stList)return null;const head=[el("h3",{},"Les styles de jeu"),el("p",{class:"small muted"},"Même niveau, même zone, même qualité d’objets et meilleur arbre pour chacun. Un style demande au moins quatre objets de son type ; les autres sont libres.")],wait=!ready.length?el("p",{class:"small muted"},"Les styles de ce champion sont en cours de calcul. Ils s’afficheront à la prochaine mise à jour."):null;
+      if(stList.length<2)return[...head,wait];if(!ST)return[...head,el("p",{class:"muted",role:"status"},"Comparaison des styles en cours.")];if(ST.fail||!ST.list[0])return[...head,el("p",{class:"small muted"},"La comparaison a échoué. Recharge la page pour réessayer.")];
+      const ref=ST.list[0],rows=ready.map((e,n)=>({y:e.y,n:STYLES[e.y],i:e.i,r:ST.list[n+1]}));if(mes)rows.push({n:"Équipement testé en jeu",i:mes.i,r:ST.list[ready.length+1],m:mes});
+      const ok=rows.filter(x=>x.r).map(x=>({...x,g:x.r.prod/ref.prod-1})).sort((a,b)=>b.g-a.g),eq=ok.filter(x=>!x.m&&x.g>-.1),far=ok.filter(x=>!x.m&&x.g<=-.1);
+      return[...head,ready.length?el("p",{},eq.length>1?el("b",{},`${far.length?`${eq.length} styles sont`:"Tous les styles sont"} à moins de 10 % du meilleur build. `):null,eq.length>1?"C’est dans la marge d’erreur : le calcul ne peut pas les départager. Le plus rentable est celui dont tu as déjà les objets.":"Les autres styles font nettement moins bien dans le calcul."):wait,
+        el("ul",{class:"styl"},ok.map(x=>el("li",{},
+          el("div",{class:"sh"},el("b",{},x.n),el("span",{class:"tagm"+(x.m?" on":"")},x.m?"Mesuré":"Calculé"),el("span",{class:"gap"},Math.abs(x.g)<.005?"égalité":`${p100s(x.g)}`)),
+          el("div",{class:"ics"},x.i.map(k=>pic(k,32,nameOf(k)))),
+          el("div",{class:"small muted"},`${int(x.r.kph)} éliminations/h dans le calcul${x.r.safe<1?", mais il risque de mourir":""}.`),
+          x.m?el("div",{class:"small"},`En vrai : ${int(x.m.n)} éliminations/h au niveau ${x.m.l}, zone ${(GAME.zones.find(z=>z.id===x.m.z)||{}).name}. Le calcul donnait ${int(x.m.c)} pour cette chasse, avec l’arbre du moment.`):null,
+          guide==="irelia"&&x.y==="as"?el("div",{class:"small"},"Style le moins sûr ici : le calcul sous-estime peut-être ses effets à l’impact."):null,
+          el("details",{},el("summary",{class:"small"},"Objets et arbre"),el("p",{class:"small"},x.i.map(nameOf).join(", ")+"."),el("ul",{class:"plain small"},PATHS.map((p,n)=>{const l=Object.keys(x.r.pts).filter(q=>q[0]===p&&q!=="root").sort((a,b)=>a.slice(1)-b.slice(1));return l.length?el("li",{},el("b",{},g.paths[n].name+" : "),l.map(q=>`${talOf(g,q)[0]} ${x.r.pts[q]}`).join(", ")+"."):null}).filter(Boolean)))))),
+        el("p",{class:"small muted"},"L’écart est toujours calculé. « Mesuré » : cet équipement a fait une vraie longue chasse. « Calculé » : personne ne l’a encore vérifié en jeu."+(!mes?" Aucun équipement de ce champion n’a été mesuré.":ST.list[ready.length+1]?"":` Son équipement mesuré, au niveau ${mes.l}, contient un objet pas encore disponible au niveau ${L}.`))];
+    };
     const topBuild=el("div",{class:"hunt best"},el("div",{class:"hh"},el("h3",{},`Meilleur build possible : ${champ(guide)}, niveau ${L}`),el("div",{class:"seg",role:"group","aria-label":"Qualité des objets"},[[0,"Objets B +5"],[1,"Objets A +10 d’Ornn"]].map(([v,t])=>el("button",{class:perf===v?"on":"","aria-pressed":String(perf===v),onclick:()=>{perf=v;draw()}},t)))),
       !BB?el("p",{class:"muted",role:"status"},near(guide,L,perf).length?"Ajustement à ce niveau en cours. Quelques secondes.":"Construction du build en cours. Compte une minute."):BB.fail?el("p",{},"La recherche a échoué. Recharge la page pour réessayer."):[
         el("p",{class:"small muted"},`Construit depuis zéro parmi ${BB.pool} objets et tous les talents, sans regarder l’équipement actuel ni les ensembles conseillés. Zone : ${zone1.name}.`),
@@ -1633,6 +1689,7 @@ function build3(){
         el("h3",{},"Arbre"),
         el("ul",{class:"plain small"},BB.pts.root?el("li",{},el("b",{},"Racine : "),`${BB.pts.root} points.`):null,PATHS.map((p,n)=>{const l=Object.keys(BB.pts).filter(x=>x[0]===p&&x!=="root").sort((a,b)=>a.slice(1)-b.slice(1));return l.length?el("li",{},el("b",{},g.paths[n].name+" : "),l.map(x=>`${talOf(g,x)[0]} ${BB.pts[x]}`).join(", ")+"."):null}).filter(Boolean),BB.combos.length?el("li",{},el("b",{},"Combinaisons actives : "),list(BB.combos)+"."):null,
           need1.length?el("li",{},el("b",{},"Exploits à finir avant : "),need1.map(t=>`${t[0]} (${t[4].replace(/\.$/,"")})`).join(" ; ")+"."):null),
+        ...styleCard(),
         BB.r.pot>5?el("p",{class:"small muted"},`Prévois environ ${int(BB.r.pot)} grandes potions de mana par heure (${int(BB.r.pot*12)} d’or, déjà déduits).`):null,
         guide==="sion"?el("p",{class:"small muted"},"Sion perd les PV gagnés en chasse à chaque retour à la Fontaine : change ses objets quand il y est déjà."):null,
         BB.ids.includes("mejais-soulstealer")?el("p",{class:"small muted"},"Le Voleur d’âmes de Mejai se charge avec les éliminations et repart de zéro si le champion meurt."):null,

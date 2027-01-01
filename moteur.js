@@ -345,18 +345,22 @@ function gemItem(ids,pick,perf){const s={};for(const k of ids){const g=gemKind(k
 function bestGems(ids,val,perf){const pick={a:["ad","as"],d:["hp","ar"],b:["ms","ah"]};for(let n=0;n<2;n++)for(const g of["a","d","b"]){if(!ids.some(k=>gemKind(k)===g))continue;const o=Object.keys(GEM[g]).map(q=>[q,val(gemItem(ids,{...pick,[g]:[q,q]},0))]).sort((a,b)=>b[1]-a[1]);pick[g]=[o[0][0],o[1][0]]}return pick}
 /* Production, réduite si le champion ne survit pas : safe compte les dégâts du camp et du boss, avec une marge. */
 const worth=(r,need)=>prod(r)*(r.safe<need?(Math.max(.05,r.safe/need))**1.5:1);
+/* Styles : un build a un style quand au moins STYN de ses objets, hors bottes, sont de ce type. */
+const STYLES={ad:"Dégâts d’attaque",cr:"Critique",as:"Vitesse d’attaque et impact",ap:"Puissance magique",hp:"PV et résistance"},STYN=4;
+const inStyle=(k,y)=>{const d=GAME.stats[k];if(!d||d.boots)return false;const s=d.s,af=s.af&&!s.ad&&!s.ap;if(af&&!s.as&&!s.cr)return y==="ad"||y==="ap";return y===(s.cr&&(s.ad||s.as||s.ap)?"cr":s.ap&&!s.ad?"ap":s.as?"as":s.ad||s.le?"ad":s.ap?"ap":"hp")};
+const styleOf=ids=>Object.keys(STYLES).find(y=>ids.filter(k=>inStyle(k,y)).length>=STYN)||"";
 /* Recherche sans aucun build de départ : on remplit case par case, on échange, on refait l’arbre, puis on secoue le résultat pour sortir des impasses. */
-function* bestBuild(id,L,{need=1,can=()=>true,perf=PERF,shakes=3,salt=0,starts=null}={}){
+function* bestBuild(id,L,{need=1,can=()=>true,perf=PERF,shakes=3,salt=0,starts=null,sty=""}={}){
   const C=GAME.champs[id],pool=buildPool(L),it=Object.fromEntries(pool.map(k=>[k,buildItem(k,L,perf)])),boots=pool.filter(isBoots);let gear=pool.filter(k=>!isBoots(k)),short=false,gem=null,seed=id.length*7919+L*104729+1+salt*15485863;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
-  const mk=b=>gem?[...b.map(k=>it[k]),gemItem(b,gem,perf)]:b.map(k=>it[k]),sim=(b,p)=>simulate(id,L,mk(b),p),val=(b,p)=>worth(sim(b,p),need),nG=b=>b.filter(k=>!isBoots(k)).length,top6=Math.min(6,gear.length);
+  const mk=b=>gem?[...b.map(k=>it[k]),gemItem(b,gem,perf)]:b.map(k=>it[k]),sim=(b,p)=>simulate(id,L,mk(b),p),val=(b,p)=>worth(sim(b,p),need),nG=b=>b.filter(k=>!isBoots(k)).length,top6=Math.min(6,gear.length),/* avec un style imposé, un build doit toujours pouvoir atteindre STYN objets de ce style */okS=b=>!sty||b.filter(k=>inStyle(k,sty)).length+Math.max(0,top6-nG(b))>=STYN;
   const tree=(b,fine)=>{const m=mk(b);return bestMix(id,L,m,can,fine,p=>worth(simulate(id,L,m,p),need)).pts};
   const climb=function*(b,pts,rounds){
     let cur=val(b,pts);
-    while(nG(b)<top6){let m=null;for(const k of gear){if(b.includes(k))continue;const v=val([...b,k],pts);if(!m||v>m.v)m={k,v}}b=[...b,m.k];cur=m.v;yield}
+    while(nG(b)<top6){let m=null;for(const k of gear){if(b.includes(k)||!okS([...b,k]))continue;const v=val([...b,k],pts);if(!m||v>m.v)m={k,v}}b=[...b,m.k];cur=m.v;yield}
     if(!b.some(isBoots)&&boots.length){let m=null;for(const k of boots){const v=val([...b,k],pts);if(!m||v>m.v)m={k,v}}b=[...b,m.k];cur=m.v}
-    if(!short){const g=gear.map(k=>{let m=0;for(let i=0;i<b.length;i+=2)if(!isBoots(b[i])){const n=b.slice();n[i]=k;m=Math.max(m,val(n,pts))}return[k,m]}).sort((x,y)=>y[1]-x[1]);gear=g.slice(0,70).map(x=>x[0]);for(const k of b)if(!isBoots(k)&&!gear.includes(k))gear.push(k);short=true;yield}
+    if(!short){const g=gear.map(k=>{let m=0;for(let i=0;i<b.length;i+=2)if(!isBoots(b[i])){const n=b.slice();n[i]=k;m=Math.max(m,val(n,pts))}return[k,m]}).sort((x,y)=>y[1]-x[1]);gear=g.slice(0,70).map(x=>x[0]);if(sty)for(const x of g.filter(x=>inStyle(x[0],sty)).slice(0,20))if(!gear.includes(x[0]))gear.push(x[0]);for(const k of b)if(!isBoots(k)&&!gear.includes(k))gear.push(k);short=true;yield}
     for(let n=0;n<rounds;n++){let moved=false;const t=tree(b,false),v=val(b,t);if(v>cur*1.0005){pts=t;cur=v;moved=true}yield;
-      for(let i=0;i<b.length;i++){let m=null;for(const k of isBoots(b[i])?boots:gear){if(b.includes(k))continue;const q=b.slice();q[i]=k;const w=val(q,pts);if(w>cur*1.0005&&(!m||w>m.w))m={q,w}}if(m){b=m.q;cur=m.w;moved=true}yield}
+      for(let i=0;i<b.length;i++){let m=null;for(const k of isBoots(b[i])?boots:gear){if(b.includes(k))continue;const q=b.slice();q[i]=k;if(!okS(q))continue;const w=val(q,pts);if(w>cur*1.0005&&(!m||w>m.w))m={q,w}}if(m){b=m.q;cur=m.w;moved=true}yield}
       if(!moved)break}
     return{b,pts,v:cur}};
   let top=null;
@@ -366,12 +370,25 @@ function* bestBuild(id,L,{need=1,can=()=>true,perf=PERF,shakes=3,salt=0,starts=n
   /* un départ par chemin : l’arbre donne une direction, les objets sont choisis ensuite, tous */
   for(const p of[0,1,2]){short=false;gear=pool.filter(k=>!isBoots(k));const t=spend(C,p,L,[6,8,12]);for(const k in t)if(!can(k))delete t[k];while(!legal(C,t)){const k=Object.keys(t).sort((a,b)=>+b.slice(1)-+a.slice(1))[0];delete t[k]}const x=yield*climb([],t,5);x.gear=gear;if(!top||x.v>top.v)top=x;yield}
   gear=top.gear;const g0=bestGems(top.b,g=>worth(simulate(id,L,[...top.b.map(k=>it[k]),g],top.pts),need),perf);gem=g0;top.v=val(top.b,top.pts);
-  for(let n=0;n<shakes;n++){const b=top.b.slice();for(let j=0;j<2;j++){const i=Math.floor(rnd()*b.length);if(isBoots(b[i]))continue;const f=gear.filter(k=>!b.includes(k));b[i]=f[Math.floor(rnd()*Math.min(25,f.length))]||b[i]}const x=yield*climb(b,top.pts,4);if(x.v>top.v*1.0002)top=x;yield}
+  for(let n=0;n<shakes;n++){const b=top.b.slice();for(let j=0;j<2;j++){const i=Math.floor(rnd()*b.length);if(isBoots(b[i]))continue;const f=gear.filter(k=>!b.includes(k));const o=b[i];b[i]=f[Math.floor(rnd()*Math.min(25,f.length))]||o;if(!okS(b))b[i]=o}const x=yield*climb(b,top.pts,4);if(x.v>top.v*1.0002)top=x;yield}
   { const f=tree(top.b,true),v=val(top.b,f);if(v>top.v){top.pts=f;top.v=v}yield;const x=yield*climb(top.b,top.pts,2);if(x.v>top.v)top=x;gem=bestGems(top.b,g=>worth(simulate(id,L,[...top.b.map(k=>it[k]),g],top.pts),need),perf) }
   return{ids:top.b,pts:top.pts,gem,items:mk(top.b),r:sim(top.b,top.pts),combos:(C.combos||[]).filter(c=>comboOn(C,top.pts,c))};
 }
+/* Compare des équipements donnés à conditions égales : même niveau, même zone, même qualité, meilleur arbre pour chacun. */
+function* rateBuilds(q){
+  const z=GAME.zones.find(x=>x.id===q.zone),C=GAME.champs[q.id],a=[HZ,T3,WALK,BONUS,PERF],out=[];
+  for(const e of q.list){[HZ,T3,WALK,BONUS,PERF]=[z,2.2*(z&&z.fam>4?1.4:1),q.walk,[1,1],q.perf?1:0];
+    try{const ids=e.i.filter(k=>GAME.stats[k]&&GAME.stats[k].band<=q.L),base=ids.map(k=>buildItem(k,q.L,PERF));
+      if(ids.length<e.i.length){out.push(null);continue}
+      const w=(m,p)=>worth(simulate(q.id,q.L,m,p),1);let pts=e.t&&legal(C,e.t)&&spent(C,e.t)<=q.L?polish(q.id,q.L,base,e.t,()=>true,p=>w(base,p),1):bestMix(q.id,q.L,base,()=>true,true,p=>w(base,p)).pts;
+      const gem=bestGems(ids,g=>w([...base,g],pts),PERF),m=[...base,gemItem(ids,gem,PERF)],r=simulate(q.id,q.L,m,pts);out.push({kph:r.kph,prod:worth(r,1),safe:r.safe,pts})
+    }finally{[HZ,T3,WALK,BONUS,PERF]=a}
+    yield}
+  return{list:out};
+}
 /* Demande complète de la page. need : marge de survie exigée. now : équipement actuel, seulement pour afficher l’écart. */
 function* searchBuild(q){
+  if(q.list)return yield*rateBuilds(q);
   const z=GAME.zones.find(x=>x.id===q.zone),C=GAME.champs[q.id],a=[HZ,T3,WALK,BONUS,PERF],st0=STACK;HZ=z;T3=2.2*(z&&z.fam>4?1.4:1);WALK=q.walk;BONUS=[1,1];PERF=q.perf?1:0;
   try{
     const b=yield*bestBuild(q.id,q.L,{need:q.need||1,perf:PERF,starts:q.starts}),R=b.r,out={ids:b.ids,pts:b.pts,gem:b.gem,combos:b.combos.map(c=>c[0]),pool:buildPool(q.L).length,r:{kph:R.kph,xph:R.xph,gph:R.gph,walk:R.walk,fight:R.fight,pot:R.pot,soinH:R.soinH,shot:R.shot,shotK:R.shotK,safe:R.safe,lossB:R.lossB,lossC:R.lossC,Tb:R.Tb,fam:(z&&z.fam)||3,stats:R.stats}};
