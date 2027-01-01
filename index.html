@@ -106,6 +106,8 @@ button.link,.zb{color:#8cc0ff}button.link:hover,.zb:hover{background:none}summar
 .best .hh{align-items:center}.tiles3{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:12px 0}.bbl{list-style:none;padding:0;margin:14px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}.bbl li{display:flex;gap:10px;align-items:center;border:1px solid var(--grid);background:var(--surface);padding:8px;min-width:0}.bbl li.has{border-color:var(--gold)}.bbl li>div{min-width:0}.bbl .tag{margin-left:6px}.ordre{list-style:decimal;padding-left:22px}
 .but{border-left:3px solid var(--gold);padding:4px 0 4px 14px;margin:14px 0}.but ul{margin:6px 0 0}
 .styl{list-style:none;margin:10px 0;padding:0;display:grid;gap:10px}.styl>li{border:1px solid var(--line,#2a3b52);border-radius:8px;padding:10px 12px;min-width:0}.styl .sh{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.styl .gap{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}.styl .ics{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.tagm{border:1px solid currentColor;border-radius:999px;padding:1px 8px;font-size:12px;opacity:.8}.tagm.on{color:var(--gold);opacity:1}
+.court .hh{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}.court h3{margin-top:18px}.court .hh h3{margin-top:0}.eq{list-style:none;margin:10px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}.eq li{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;border:1px solid var(--grid);padding:10px 6px;min-width:0}.eq b{line-height:1.2}.arb.arb3{grid-template-columns:repeat(3,minmax(0,1fr));max-width:620px}.arb3>*:nth-child(3n+1){border-left:0}.arb3 .no{margin:3px 0}.arb3 .rt{grid-column:1/-1}.plus{margin-top:22px}.plus>summary{cursor:pointer;padding:10px 0;font-weight:700}.plus>*+*{margin-top:16px}.lvn{width:84px;min-height:36px;padding:6px 8px;border:1px solid var(--axis);border-radius:0;background:var(--surface);color:var(--ink);font:inherit}
+@media(max-width:560px){.eq{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -1361,6 +1363,7 @@ const readStyles=b=>b&&b.s?Object.entries(b.s).map(([y,v])=>{const[i,t]=v.split(
 let perf=0;
 /* Builds calculés d’avance pour les niveaux les plus proches. */
 const near=(id,L,p)=>Object.keys(READY).filter(k=>k.startsWith(id+"|")&&k.endsWith("|"+p)).map(k=>[Math.abs(k.split("|")[1]-L),READY[k]]).sort((a,b)=>a[0]-b[0]).slice(0,3).map(x=>x[1]);
+let lvS={},openD=false,openA=false;
 let builds={},bWork=null,bWait={},bN=0,prio="sur",redraw=null;
 try{const x=JSON.parse(localStorage.getItem(KB)||"{}");if(x.v===KV)builds=x.b}catch{}
 function saveBuilds(){const k=Object.keys(builds);while(k.length>40)delete builds[k.shift()];try{localStorage.setItem(KB,JSON.stringify({v:KV,b:builds}))}catch{}}
@@ -1582,11 +1585,11 @@ function measured(id){
 function build3(){
   const r=view.at(-1),mainTeam=played(r),all=Object.keys(GAME.champs).sort((a,b)=>champ(a).localeCompare(champ(b),"fr"));
   if(!GAME.champs[guide])guide=GAME.champs[r.champ]?r.champ:all[0];
-  const sec=el("section",{},el("h2",{},"Analyse de tes champions"),el("p",{class:"sub"},"Tout est jugé sur ce qui compte en chasse : l’XP, l’or et les éliminations par heure. Pour chaque élément, la page refait le calcul sans lui et mesure ce que tu perds.")),card=el("div",{class:"card"});sec.append(card);
+  const sec=el("section",{},el("h2",{},"Meilleur équipement et arbre"),el("p",{class:"sub"},"Choisis ton champion et mets ton niveau. Ce sont des estimations.")),card=el("div",{class:"card"});sec.append(card);
   function draw(){try{draw2()}finally{HZ=null;T3=2.2;WALK=7.5;BONUS=[1,1]}}
   function draw2(){
     hideTip();
-    const g=GAME.champs[guide],c=mainTeam.find(x=>x.id===guide),tr=guide===r.champ?tree(r):null,own=tr&&tr.known&&tr.pts[tr.p]>0,L=c?c.level:lvl;
+    const g=GAME.champs[guide],c=mainTeam.find(x=>x.id===guide),tr=guide===r.champ?tree(r):null,own=tr&&tr.known&&tr.pts[tr.p]>0,L=Math.max(lvS[guide]||0,c?c.level:0)||lvl;
     const worn0=c&&c.worn.length>3?realWorn(r,c):null,open=jungle(L);
     /* zone et calage */
     const zk=who+"|"+guide,first=worn0||ideal(g,0),ptsZ=own?r.ranks:spend(g,Math.max(0,way),L,[6,8,12]),auto=measured(guide),known=cal[zk]||auto;
@@ -1604,7 +1607,7 @@ function build3(){
     /* choix */
     const team=el("div",{class:"team"},mainTeam.map(x=>el("button",{class:x.id===guide?"on":"","aria-pressed":String(x.id===guide),onclick:()=>go(x.id)},pic("@"+x.id,36,champ(x.id)),el("span",{},el("b",{},champ(x.id)),el("br"),el("span",{class:"small muted"},"niveau "+int(x.level))))),
       el("select",{"aria-label":"Autre champion",onchange:e=>{if(e.target.value)go(e.target.value)}},el("option",{value:""},"Autre champion"),all.filter(i=>!mainTeam.some(x=>x.id===i)).map(i=>el("option",{value:i,selected:i===guide},champ(i)))),
-      c?null:el("label",{class:"small muted"},"Niveau ",el("select",{onchange:e=>{lvl=+e.target.value;way=-1;draw()}},[30,45,60,80,100,120,140,160,185,220,260,300,350,400,450,500].map(n=>el("option",{value:n,selected:n===lvl},n)))));
+      el("label",{class:"small muted"},"Niveau ",el("input",{type:"number",class:"lvn",min:c?c.level:1,max:500,value:L,onchange:e=>{const n=Math.round(+e.target.value);if(n>0){lvS[guide]=Math.min(500,n);if(!c)lvl=lvS[guide]}way=-1;draw()}})));
     const sw=worn?el("div",{class:"seg",role:"group","aria-label":"Objets utilisés pour l’analyse"},[["now","Avec ses objets actuels"],["ideal","Avec le meilleur build"]].map(([v,t])=>el("button",{class:mode===v?"on":"","aria-pressed":String(mode===v),onclick:()=>{mode=v;if(!own)way=-1;draw()}},t))):null;
     const tabs=el("div",{class:"tabs"},g.paths.map((p,i)=>el("button",{class:i===way?"on":"","aria-pressed":String(i===way),onclick:()=>{way=i;draw()}},el("b",{},p.name),el("div",{class:"small muted"},own&&tr.p===i?"Ton chemin actuel":X.best===i?(X.sure?"Meilleur d’après le calcul":"En tête, mais de peu"):" "),el("div",{class:"dm"},el("span",{class:"dt"},el("i",{style:`width:${Math.round(X.paths[i].rel*100)}%`})),el("b",{class:"small"},compact(X.paths[i].r.xph))))));
     /* pourquoi ce chemin */
@@ -1708,7 +1711,20 @@ function build3(){
         el("div",{class:"row"},el("label",{class:"small"},"Élim./h ",f1),el("label",{class:"small"},"XP/h ",f2),el("label",{class:"small"},"Or/h ",f3),el("button",{class:"main",onclick:()=>{const k=readNum(f1.value);if(k>0)setCal({kph:k,xph:readNum(f2.value),gph:readNum(f3.value),zone:zone1.id,level:L});else f1.focus()}},"Caler"),C0?el("button",{class:"link",onclick:()=>setCal(null)},"Annuler le calage"):null)):null,
       Zs.length>1?el("div",{style:"margin-top:16px"},el("h3",{},"Quelle zone ?"),here&&bz!==here?el("p",{class:"small"},el("b",{},bz.z.name),` rapporterait ${p100(bz.r.xph/here.r.xph-1)} d’XP/h en plus. Un monstre y donne ${int(bz.r.xph/bz.r.kph)} XP en ${sec1(bz.r.walk+bz.r.fight)}, contre ${int(here.r.xph/here.r.kph)} XP en ${sec1(here.r.walk+here.r.fight)} ici.`,bz.r.xph/here.r.xph<1.1?" L’écart est trop faible pour en être sûr.":""):el("p",{class:"small"},"C’est la zone la plus rentable parmi celles qui lui sont ouvertes."),
         table(["Zone",th("XP/h","n"),th("Or/h","n"),th("Élim./h","n"),th("Objets/h","n"),""],Zs.slice(0,4).map(x=>el("tr",{class:x.z===zone1?"sel":""},td("",el("button",{class:"zb",onclick:()=>{zsel[guide]=x.z.id;draw()}},x.z.name),el("div",{class:"small muted"},`niveaux ${x.z.min}–${x.z.max}`+(L<x.z.min?`, monstres ${x.z.min-L} niveaux au-dessus`:L>x.z.max?", trop facile":""))),td("n",compact(x.r.xph)),td("n",compact(x.r.gph)),td("n",int(x.r.kph)),td("n",nf(1).format(x.r.lph)),td("small muted",x.z===zone1?"analysée":""))))):null);
-    card.replaceChildren(team,topBuild,...(sw?[sw]:[]),hunt1,tabs,reason,profile,gear,talents,el("p",{class:"small muted lim"},"Estimation faite avec les formules du wiki officiel. Comparé à dix mesures réelles du jeu (Irelia, Twitch, Aurelion Sol et Sion), le calcul se trompe d’environ 0 à 20 %. Les seize autres champions n’ont pas pu être vérifiés. Deux relevés du même champion dans la même zone suffisent à le régler sur tes propres chiffres."));
+    /* réponse courte */
+    const ready2=BB&&BB.ids,miniTree=()=>{const R=[[15,16,17],[14],[12,13],[11],[8,9,10],[6,7],[5],[3,4],[1,2]],use=R.filter(ids=>ids.some(i=>PATHS.some(q=>BB.pts[q+i]))),top=R.indexOf(use[0]);
+      const one=(p,i)=>{const t=g.paths[p].talents[i-1],h=BB.pts[PATHS[p]+i]||0,lines=[t[0],talentText(t[7],guide==="twitch"&&TW[PATHS[p]+i])||"Sommet du chemin",h?`${h} rangs sur ${t[1]}`:"Pas pris",...(t[4]?["Condition : "+t[4]]:[])],b=el("button",{class:"no"+(h?" got":" alt"),"aria-label":lines.join(". ")},pix(talentIcon(t,i,guide==="twitch"&&TWI[PATHS[p]+i])),h?el("span",{class:"rk"},`${h}/${t[1]}`):null),show=()=>{const q=b.getBoundingClientRect();showTip(q.left+q.width/2,q.top,lines)};
+        for(const e of["pointerenter","focus","click"])b.addEventListener(e,show);for(const e of["pointerleave","blur"])b.addEventListener(e,hideTip);return b};
+      return el("div",{class:"arb arb3"},g.paths.map((q,p)=>el("div",{class:"hd"},q.name)),R.slice(top).map(ids=>g.paths.map((_,p)=>el("div",{class:"fil"},ids.map(i=>one(p,i))))),BB.pts.root?el("div",{class:"rt"},el("span",{class:"no got"},pix("orb"),el("span",{class:"rk"},BB.pts.root+"/10")),el("span",{class:"small"},"Racine")):null)};
+    const short=el("div",{class:"court"},el("div",{class:"hh"},el("h3",{},`${champ(guide)}, niveau ${L}`),el("div",{class:"seg",role:"group","aria-label":"Qualité des objets"},[[0,"Objets B +5"],[1,"Objets A +10 d’Ornn"]].map(([v,t])=>el("button",{class:perf===v?"on":"","aria-pressed":String(perf===v),onclick:()=>{perf=v;draw()}},t)))),
+      !BB?el("p",{class:"muted",role:"status"},"Calcul à ce niveau. Quelques secondes."):!ready2?el("p",{},"La recherche a échoué. Recharge la page pour réessayer."):[
+        el("p",{},"Où chasser : ",el("b",{},zone1.name),"."),
+        BB.now&&BB.r.kph<BB.now.kph*1.1?el("p",{class:"small"},"L’équipement de ton relevé fait presque aussi bien dans cette zone : pas besoin de racheter."):null,
+        el("h3",{},"Équipement"),el("ul",{class:"eq"},BB.ids.map(k=>el("li",{},pic(k,56,nameOf(k)),el("b",{},nameOf(k)),gemOf(k)?el("span",{class:"small muted"},"Gemme : "+gemOf(k)):null))),
+        el("h3",{},"Arbre de compétences"),el("p",{class:"small muted"},`${spent(g,BB.pts)} points, de bas en haut. Touche un talent pour voir son nom et ce qu’il fait.`),miniTree(),
+        need1.length?el("p",{class:"small"},el("b",{},"À débloquer avant : "),need1.map(t=>`${t[0]} (${t[4].replace(/\.$/,"")})`).join(" ; ")+"."):null]);
+    const det=el("details",{class:"plus"},el("summary",{},"Détails du calcul et autres styles"));det.open=openD;det.addEventListener("toggle",()=>{openD=det.open});det.append(...[topBuild,...(sw?[sw]:[]),hunt1,tabs,reason,profile,gear,talents,el("p",{class:"small muted lim"},"Estimation faite avec les formules du wiki officiel. Comparé à dix mesures réelles du jeu (Irelia, Twitch, Aurelion Sol et Sion), le calcul se trompe d’environ 0 à 20 %. Les seize autres champions n’ont pas pu être vérifiés. Deux relevés du même champion dans la même zone suffisent à le régler sur tes propres chiffres.")]);
+    card.replaceChildren(team,short,det);
   }
   draw();
   const speed=all.slice().sort((a,b)=>GAME.champs[b].speed.mid-GAME.champs[a].speed.mid);
@@ -1749,7 +1765,7 @@ function render(){
   $("app").before($("import"));
   const y=scrollY,h=+$("period").value,end=mine.at(-1).t;view=h?mine.filter(r=>r.t>=end-h*36e5):mine;
   const ok=view.filter(r=>!stale(r)),gs=ok.slice(1).map((r,i)=>gain(ok[i],r));
-  $("app").replaceChildren(overview(gs),build3(),todo(),gains(gs),compare(),active(),champions(),inventory(),manage());scrollTo(0,y);
+  const more=el("details",{class:"plus"},el("summary",{},"Mes relevés, mes gains et mon inventaire"));more.open=openA;more.addEventListener("toggle",()=>{openA=more.open});more.append(...[overview(gs),todo(),gains(gs),compare(),active(),champions(),inventory(),manage()].filter(Boolean));$("app").replaceChildren(build3(),more);scrollTo(0,y);
 }
 
 /* ---------- événements ---------- */
