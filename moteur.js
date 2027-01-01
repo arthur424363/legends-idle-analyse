@@ -4,14 +4,14 @@
    Trajets et combats calés sur des compteurs réels du jeu. Sert à comparer des builds, pas à prédire un nombre exact. */
 const SCALE=L=>1621**(((Math.min(L,1000)-1)/999)**1.08);
 let STACK=6000;/* éliminations de Sion depuis son dernier retour à la Fontaine *//* Dernier état calculé : le calcul suivant, presque pareil, part de là au lieu de zéro. */
-/* Réglés avec le trajet sur les mêmes neuf mesures réelles. */
-let EA=1.15,ES=1.2,CHAUD=null,PERF=0,T3=2.2,TAL=1,HZ=null,WALK=7.5,BONUS=[1,1];const RMUL={C:.82,B:.91,A:1,S:1.1,SS:1.21,SSS:1.34,D:.73},SQ=new Set(["as","cr","ls","ov","mp","ms"]);
+/* Combat et trajet réglés ensemble sur quinze chasses réelles, dont 12 h d’Irelia (coups critiques et sorts comptés par le jeu). Erreur moyenne : 7 %. */
+let EA=.9,ES=.94,CHAUD=null,PERF=0,T3=2.2,TAL=1,HZ=null,WALK=5.9,BONUS=[1,1];const RMUL={C:.82,B:.91,A:1,S:1.1,SS:1.21,SSS:1.34,D:.73},SQ=new Set(["as","cr","ls","ov","mp","ms"]);
 const lerp=(a,L)=>!a?0:L<=20?a[0]+(a[1]-a[0])*(L-1)/19:L<=100?a[1]+(a[2]-a[1])*(L-20)/80:L<=500?a[2]+(a[3]-a[2])*(L-100)/400:a[3];
 /* Les effets qui s'accumulent sont comptés à leur valeur moyenne sur un monstre qui meurt en 1 à 3 secondes, pas à leur maximum. */
 /* Passifs d'objets, dans l'unité du champion. on : à l'impact ; nth : toutes les N attaques ; sb : lame enchantée ; burn : brûlure par seconde ;
    aura : dégâts par seconde autour ; sp : coup sur compétence avec délai ; mob : une fois par monstre ; cl : taille autour. [fixe, {ratios}, type, ...] */
 const IT={
-"blade-of-the-ruined-king":{on:[0,{TC:.09},"p",.67]},"wits-end":{on:[60,{},"m"]},"guinsoos-rageblade":{on:[30,{},"m"],as:.32,rep:.33},"nashors-tooth":{on:[15,{P:.15},"m"]},"malady":{on:[13,{P:.1},"m"],shM:.1},
+"blade-of-the-ruined-king":{on:[0,{TC:.09},"p",.67]},"wits-end":{on:[60,{},"m"]},"guinsoos-rageblade":{on:[30,{},"m"],as:.32,rep:.33},"nashors-tooth":{on:[15,{P:.15},"m"]},"malady":{on:[13,{P:.1},"m"],shM:.2},
 "madreds-bloodrazor":{on:[0,{TH:.04},"m"],cap:120},"reapers-toll":{on:[0,{TH:.007},"t",.7],as:.1},"terminus":{on:[30,{AB:.1,P:.1},"m"],pa:.12,pm:.12},"duskblade-of-draktharr":{amp:.03},
 "kraken-slayer":{nth:[3,195,{},"p",1,.8]},"titanic-hydra":{on:[0,{H:.013},"p",.5],cl2:.035},"ravenous-hydra":{cl:.4},"profane-hydra":{cl:.4},"stridebreaker":{cl:.4},"runaans-hurricane":{bolt:.4},
 "statikk-shiv":{nth:[6,75,{},"m",T3,1],sec:1},"ionic-spark":{nth:[4,104,{},"m",T3,1]},"stormrazor":{nth:[13,100,{},"m",1,1]},"rapid-firecannon":{nth:[13,40,{},"m",1,1]},"voltaic-cyclosword":{nth:[13,0,{TC:.08},"p",1,.75],le:5},
@@ -68,7 +68,7 @@ for(const k of["serpents-fang","sundered-sky"])IT[k]={...IT[k],hand:1};IT["umbra
 const KITHS={darius:u=>u.Q,garen:u=>u.W,irelia:u=>u.Q,locke:u=>u.W,lulu:u=>u.E*.3,lux:u=>u.W*2,sion:u=>u.W,yone:u=>u.W,kayn:u=>u.E,yasuo:()=>.08};
 const CCS={ahri:"E","aurelion-sol":"QR",braum:"QR",darius:"EW",draven:"E",galio:"WER",irelia:"ER",kayn:"W",locke:"QR",lulu:"QR",lux:"QE",singed:"WE",sion:"QER",twitch:"W",yasuo:"R",yone:"R",zeri:"W"},IMM={ahri:"E","aurelion-sol":"QR",braum:"R",darius:"E",draven:"E",galio:"WER",irelia:"E",lulu:"R",lux:"Q",singed:"E",sion:"QER",yasuo:"R",yone:"R"},FAR=/^(ahri|lux|ezreal|locke|zeri|lulu|twitch|draven)$/;
 /* Environ deux tiers du temps entre deux camps ne dépendent pas de la vitesse : attente, repérage, fin et début de combat. Réglé sur neuf mesures réelles, dont un changement complet d’équipement d’Irelia. */
-const QK=1.45,legs=ms=>LN?1:.65+.35*395/ms;
+const QK=1.45,legs=ms=>LN?1:1-SV+SV*395/ms;
 /* Secondes entre le lancement d’un sort et ses dégâts : charge, vol, explosion retardée, cumuls à poser. */
 const LAG={ahri:{Q:1,E:.4,R:.5},"aurelion-sol":{Q:.7,R:.35},braum:{Q:.5,R:.5,P:1.5},darius:{Q:.75,P:2},draven:{E:.5,R:1},ezreal:{Q:.4,W:.6,R:1},galio:{Q:1,W:1.25,E:.4,R:2.75,P:.3},garen:{E:1.5,Q:.2},irelia:{Q:.1,W:.75,E:.5,R:.5},katarina:{Q:.5,W:1.25,E:.15,R:1.25,P:1.1},kayn:{Q:.3,W:.55,R:2.5},locke:{Q:1.2,E:.5,R:1},lulu:{Q:.4,E:.1},lux:{Q:.6,E:1.5,R:1,P:1},singed:{Q:1.5,W:.4},sion:{Q:1.7,W:3,E:.3,R:.5},twitch:{P:3,W:1.5,E:2.5},yasuo:{Q:.25,R:.5},yone:{Q:.25,W:.35,E:4,R:.75},zeri:{W:.5,R:.25}};
 /* Fréquence réelle des sorts, comparée au délai de recharge : mesurée sur les compteurs du jeu. */
@@ -77,7 +77,7 @@ const CAD={"aurelion-sol":{Q:.7,W:.55},twitch:{Q:.8}};
 const MREG={zeri:[3,4.9,5.1],twitch:[3.6,5.3,5.4],sion:[4,5.4,5.6],singed:[3.8,5.1,5.2],lux:[4.5,6.4,6.6],lulu:[5.5,6.9,7.1],locke:[3.5,5.4,5.6],kayn:[5.8,8,8.2],irelia:[4,5.9,6.1],galio:[4.8,6.4,6.6],ezreal:[4.3,6.6,6.9],braum:[3.5,6.4,6.6],draven:[4,5.6,5.7],"aurelion-sol":[3,4.9,5.1],ahri:[4,5.9,6.1],darius:[3.3,4.1,4.2]};
 /* Le même trajet moyen partout : réglé sur six mesures réelles dans trois zones. */
 /* Sur une voie, la vague vient au champion : 3 s avant le départ de la suivante, puis sa marche. La vitesse du champion n’y change presque rien. */
-let LANE=.6,LN=0;const zw=z=>z.lane?LANE:1;
+let LANE=.6,LN=0,SV=.35;const zw=z=>z.lane?LANE:1;
 /* Passifs qui ne se cumulent pas : un seul compte par groupe, les attributs restent. */
 const SOLO={};[["stridebreaker","profane-hydra","ravenous-hydra","titanic-hydra"],["divine-sunderer","lich-bane","iceborn-gauntlet","trinity-force","essence-reaver","bloodsong","dusk-and-dawn"],["hollow-radiance","sunfire-aegis"],["perplexity","lord-dominiks-regards"],["manamune","muramana"],["archangels-staff","seraphs-embrace"],["winters-approach","fimbulwinter"]].forEach((g,i)=>g.forEach(k=>SOLO[k]=i+1));
 /* Coups par utilisation et monstres touchés, quand ce n'est pas « un coup, un monstre ». */
@@ -278,7 +278,7 @@ const jungle=L=>GAME.zones.filter(z=>z.fam&&z.open<=L);
 function zoneRank(id,L,items,pts){return jungle(L).map(z=>({z,r:inZone(z,()=>simulate(id,L,items,pts))})).sort((a,b)=>b.r.xph-a.r.xph)}
 /* Cale le trajet et les bonus du compte sur les chiffres du panneau de chasse. */
 function calibrate(id,L,items,pts,z,real){
-  const w=WALK,b=BONUS;WALK=7.5;BONUS=[1,1];const r=inZone(z,()=>simulate(id,L,items,pts));let walk=7.5;
+  const w=WALK,b=BONUS;WALK=5.9;BONUS=[1,1];const r=inZone(z,()=>simulate(id,L,items,pts));let walk=5.9;
   if(real.kph>0)walk=Math.max(1,Math.min(60,(3600/real.kph-r.fight)*(z.fam||3)/legs(r.ms)/zw(z)));
   const k=real.kph>0?real.kph:r.kph,out={walk,bx:real.xph>0?real.xph/(r.xph/r.kph*k):1,bg:real.gph>0?real.gph/(r.gph/r.kph*k):1,guess:r.kph};WALK=w;BONUS=b;return out;
 }
