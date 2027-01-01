@@ -168,6 +168,8 @@ export function fauna(h, min, max, fam) {
     const hp = c[2].split("–").map(big), d = c[3].split("–").map(big), n = c[0].replace(/ \(petit\)/, ""), a = scale(min), b = scale(max);
     r.push([c[0], +(hp[0] / a).toFixed(1), +((hp[1] ?? hp[0]) / b).toFixed(1), +(d[0] / a).toFixed(2), +((d[1] ?? d[0]) / b).toFixed(2), big(c[4]), big(c[5]), 1, RATE[n] ?? .6, /Gromp|Dragon|Larve/.test(n) ? 1 : 0, n === "Gromp" ? .05 : n === "Krug ancien" ? .03 : 0]); } return r; };
   const m = tabs.length ? read(tabs[0]).sort((a, b) => b[1] - a[1]) : [], boss = tabs[1] ? read(tabs[1])[0] : null;
+  /* Voies : trois sbires de mêlée et trois lanceurs, un siège une vague sur trois ; sur les Voies du haut, un siège et un capitaine toutes les six vagues. */
+  if (!fam) { const cap = m.some(x => /Capitaine/.test(x[0])); for (const x of m) x[7] = /mêlée|lanceur/.test(x[0]) ? 3 : cap ? .1667 : .3333; }
   if (fam && m.length > 1) { if (m.length === 2) m[1][7] = fam - 1; else { m[2][7] = fam - 2; } }
   const per = +(L.join(" ").match(/un boss toutes les ([\d ]+) éliminations/)?.[1] ?? "490").replace(/ /g, "");
   /* Nombre de familles dans la forêt et temps avant qu’une famille abattue renaisse. */

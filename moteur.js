@@ -68,7 +68,7 @@ for(const k of["serpents-fang","sundered-sky"])IT[k]={...IT[k],hand:1};IT["umbra
 const KITHS={darius:u=>u.Q,garen:u=>u.W,irelia:u=>u.Q,locke:u=>u.W,lulu:u=>u.E*.3,lux:u=>u.W*2,sion:u=>u.W,yone:u=>u.W,kayn:u=>u.E,yasuo:()=>.08};
 const CCS={ahri:"E","aurelion-sol":"QR",braum:"QR",darius:"EW",draven:"E",galio:"WER",irelia:"ER",kayn:"W",locke:"QR",lulu:"QR",lux:"QE",singed:"WE",sion:"QER",twitch:"W",yasuo:"R",yone:"R",zeri:"W"},IMM={ahri:"E","aurelion-sol":"QR",braum:"R",darius:"E",draven:"E",galio:"WER",irelia:"E",lulu:"R",lux:"Q",singed:"E",sion:"QER",yasuo:"R",yone:"R"},FAR=/^(ahri|lux|ezreal|locke|zeri|lulu|twitch|draven)$/;
 /* Environ deux tiers du temps entre deux camps ne dépendent pas de la vitesse : attente, repérage, fin et début de combat. Réglé sur neuf mesures réelles, dont un changement complet d’équipement d’Irelia. */
-const QK=1.45,legs=ms=>.65+.35*395/ms;
+const QK=1.45,legs=ms=>LN?1:.65+.35*395/ms;
 /* Secondes entre le lancement d’un sort et ses dégâts : charge, vol, explosion retardée, cumuls à poser. */
 const LAG={ahri:{Q:1,E:.4,R:.5},"aurelion-sol":{Q:.7,R:.35},braum:{Q:.5,R:.5,P:1.5},darius:{Q:.75,P:2},draven:{E:.5,R:1},ezreal:{Q:.4,W:.6,R:1},galio:{Q:1,W:1.25,E:.4,R:2.75,P:.3},garen:{E:1.5,Q:.2},irelia:{Q:.1,W:.75,E:.5,R:.5},katarina:{Q:.5,W:1.25,E:.15,R:1.25,P:1.1},kayn:{Q:.3,W:.55,R:2.5},locke:{Q:1.2,E:.5,R:1},lulu:{Q:.4,E:.1},lux:{Q:.6,E:1.5,R:1,P:1},singed:{Q:1.5,W:.4},sion:{Q:1.7,W:3,E:.3,R:.5},twitch:{P:3,W:1.5,E:2.5},yasuo:{Q:.25,R:.5},yone:{Q:.25,W:.35,E:4,R:.75},zeri:{W:.5,R:.25}};
 /* Fréquence réelle des sorts, comparée au délai de recharge : mesurée sur les compteurs du jeu. */
@@ -76,7 +76,8 @@ const CAD={"aurelion-sol":{Q:.7,W:.55},twitch:{Q:.8}};
 /* Régénération du mana par seconde aux niveaux 1, 20 et 100. */
 const MREG={zeri:[3,4.9,5.1],twitch:[3.6,5.3,5.4],sion:[4,5.4,5.6],singed:[3.8,5.1,5.2],lux:[4.5,6.4,6.6],lulu:[5.5,6.9,7.1],locke:[3.5,5.4,5.6],kayn:[5.8,8,8.2],irelia:[4,5.9,6.1],galio:[4.8,6.4,6.6],ezreal:[4.3,6.6,6.9],braum:[3.5,6.4,6.6],draven:[4,5.6,5.7],"aurelion-sol":[3,4.9,5.1],ahri:[4,5.9,6.1],darius:[3.3,4.1,4.2]};
 /* Le même trajet moyen partout : réglé sur six mesures réelles dans trois zones. */
-const zw=()=>1;
+/* Sur une voie, la vague vient au champion : 3 s avant le départ de la suivante, puis sa marche. La vitesse du champion n’y change presque rien. */
+let LANE=.6,LN=0;const zw=z=>z.lane?LANE:1;
 /* Passifs qui ne se cumulent pas : un seul compte par groupe, les attributs restent. */
 const SOLO={};[["stridebreaker","profane-hydra","ravenous-hydra","titanic-hydra"],["divine-sunderer","lich-bane","iceborn-gauntlet","trinity-force","essence-reaver","bloodsong","dusk-and-dawn"],["hollow-radiance","sunfire-aegis"],["perplexity","lord-dominiks-regards"],["manamune","muramana"],["archangels-staff","seraphs-embrace"],["winters-approach","fimbulwinter"]].forEach((g,i)=>g.forEach(k=>SOLO[k]=i+1));
 /* Coups par utilisation et monstres touchés, quand ce n'est pas « un coup, un monstre ». */
@@ -100,7 +101,7 @@ function simulate(id,L,items,pts){
   const z=HZ||GAME.zones.filter(z=>z.min<=Math.max(L,30)&&z.max>=Math.min(L,500)&&!/lane/.test(z.id)).at(-1)||GAME.zones.find(z=>z.id==="blue-krugs"),f01=Math.max(0,Math.min(1,(L-z.min)/(z.max-z.min)));
   const ML=Math.max(z.min,Math.min(z.max,L)),gap=Math.max(0,ML-L),SR=HZ?SCALE(ML)/SCALE(L):1,down=HZ?1/1.05**gap:1,at01=(a,b)=>a+(b-a)*f01;
   /* Le camp : un gros monstre et des petits. Une famille sur vingt compte une élite, quatre fois plus résistante. */
-  const cp=(z.m||[]).map(m=>({hp:at01(m[1],m[2])*SR,d:at01(m[3],m[4])*SR,ar:m[5],mr:m[6],n:m[7],rt:m[8],mg:m[9],pc:m[10]})),nM=cp.reduce((n,m)=>n+m.n,0)||1,low=cp.length?cp[cp.length-1].hp:0,HT=cp.reduce((n,m)=>n+m.n*m.hp,0)+.15*low,BIG=cp.length?cp[0].hp:0,wA=k=>cp.reduce((n,m)=>n+m.n*m.hp*m[k],0)/Math.max(1,cp.reduce((n,m)=>n+m.n*m.hp,0));
+  LN=z.lane?1:0;const cp=(z.m||[]).map(m=>({hp:at01(m[1],m[2])*SR,d:at01(m[3],m[4])*SR,ar:m[5],mr:m[6],n:m[7],rt:m[8],mg:m[9],pc:m[10]})),nM=cp.reduce((n,m)=>n+m.n,0)||1,low=cp.length?cp[cp.length-1].hp:0,HT=cp.reduce((n,m)=>n+m.n*m.hp,0)+(z.lane?0:.15*low),BIG=cp.length?z.lane?cp.filter(m=>m.n<1).reduce((n,m)=>n+m.n*m.hp,0)+(1-cp.filter(m=>m.n<1).reduce((n,m)=>n+m.n,0))*Math.max(...cp.filter(m=>m.n>1).map(m=>m.hp)):cp[0].hp:0,wA=k=>cp.reduce((n,m)=>n+m.n*m.hp*m[k],0)/Math.max(1,cp.reduce((n,m)=>n+m.n*m.hp,0));
   const TH=cp.length?HT/nM:z.mob[0],TF=cp.length?(TH+cp.reduce((n,m)=>n+m.n*m.hp*m.hp,0)/cp.reduce((n,m)=>n+m.n*m.hp,0))/2:TH,TA=cp.length?wA("ar"):z.mob[2],TM=cp.length?wA("mr"):z.mob[3],bo=z.b&&{hp:at01(z.b[1],z.b[2])*SR,d:at01(z.b[3],z.b[4])*SR,ar:z.b[5],mr:z.b[6],rt:z.b[8],mg:z.b[9]};
   const B={hp:lerp(C.base.hp,L),ad:lerp(C.base.ad,L),mn:lerp(C.base.mn,L),ar:lerp(C.base.ar,L),mr:lerp(C.base.mr,L),as:C.base.as[0],as1:lerp(C.base.as,L)/C.base.as[0]-1};
   const I={},P=[],add=(k,v)=>{I[k]=(I[k]||0)+v};
@@ -155,7 +156,7 @@ function simulate(id,L,items,pts){
     /* stats */
     const hi=(I.hp||0)*(1+S("hpi")),H0=(B.hp+hi)*(1+(q.hp||0)),MN0=B.mn+(I.mn||0),MN=MN0*(1+(q.mn||0));let H=H0+S("hbx")*(H0-B.hp);
     /* Sion : chaque élimination ajoute des PV jusqu’au retour à la Fontaine. Vérifié sur une capture : 325 600 PV à l’écran, 329 700 calculés. */
-    const kHP=id==="sion"&&rank("W")?STACK*(4+11*(1/fam+.01)):0;H+=kHP;H+=H*S("rHP")*on5("R",9);if(id==="lulu")H+=(C.spells.R?425:0)*on5("R",7);
+    const kHP=id==="sion"&&rank("W")?STACK*(4+11*(z.lane?.03:1/fam+.01)):0;H+=kHP;H+=H*S("rHP")*on5("R",9);if(id==="lulu")H+=(C.spells.R?425:0)*on5("R",7);
     let ar=(B.ar+(I.ar||0)*(1+S("resx")))*(1+(q.ar||0)+S("arx")),mr=(B.mr+(I.mr||0)*(1+S("resx")))*(1+(q.mr||0)+S("mrx")),ad=(B.ad+(I.ad||0))*(1+(q.ad||0)+S("adx")),ap=((I.ap||0)+fAp)*(1+(q.ap||0)+S("apx"));
     if(id==="garen"&&rank("W")){ar+=27;mr+=27}if(id==="braum"&&rank("W")){const u=on5("W",3),b=15+5*rank("W");ar+=u*(b+.36*(I.ar||0));mr+=u*(b+.36*(I.mr||0))}if(id==="singed"&&rank("R")){const u=on5("R",25),b=30*rank("R")-5;ar+=u*b;mr+=u*b}
     if(P.some(p=>p.hemo)&&(I.ls||0)+(I.ov||0)+(q.ls||0)+(q.ov||0)>=.3)H+=500;
@@ -190,7 +191,7 @@ function simulate(id,L,items,pts){
       if(sp.g.some(x=>x.t==="s"))shieldRate+=u;
       sp.g.forEach((G,gi)=>{if(G.t==="s")return;if(id==="ezreal"&&k==="R"&&gi===0)return;if(id==="locke"&&k==="Q"&&(gi===1||gi===2))return;if(id==="draven"&&k==="Q")return;if(id==="zeri"&&k==="Q")return;
         const r={};for(const x in G.r)r[x]=at(G.r[x]);let v=at(G.b)+ev2(r,s),t=G.t,hits=((K.h||{})[k]||1),n=((K.n||{})[k]||1)*((K.m||{})[k]||1);if(magic[k]&&t!=="t")t=magic[k];
-        if(id==="garen"&&k==="E")hits+=Math.floor(bas/.25);if(id==="twitch"&&k==="E"&&gi>0)hits*=PST;if(id==="lulu"&&k==="Q"&&gi===1)n=1.3;if(id==="singed"&&k==="Q")n=1.9;if(id==="darius"&&k==="R")v*=2;if(id==="ezreal"&&k==="W")n=1;if(id==="ahri"&&k==="W")v*=1.2;if(id==="yasuo"&&k==="E")v*=1+ramp(4/Math.max(.3,u),5);
+        if(id==="garen"&&k==="E")hits+=Math.floor(bas/.25);if(id==="twitch"&&k==="E"&&gi>0)hits*=PST;if(id==="lulu"&&k==="Q"&&gi===1)n=1.3;if(z.lane){if(id==="sion"&&k==="Q")v*=.48;if(id==="lulu"&&k==="Q")v*=.7;if(id==="irelia"&&k==="Q")v+=50+187*lv}if(id==="singed"&&k==="Q")n=1.9;if(id==="darius"&&k==="R")v*=2;if(id==="ezreal"&&k==="W")n=1;if(id==="ahri"&&k==="W")v*=1.2;if(id==="yasuo"&&k==="E")v*=1+ramp(4/Math.max(.3,u),5);
         let cm=1;const px=(critx[k]||0)+(critx["*"]||0);if((id==="yasuo"||id==="yone")&&k==="Q")cm=1+cr*(cd-1)*.85;else if(id==="garen"&&k==="E")cm=1+cr*(cd-1)*Math.max(.3,px);else if(px)cm=1+cr*(cd-1)*px;
         const one=v*hits*cm*cS*(1+(D[k]||0))*(1+(nx[k]||0)),w=ty(t)+(G.dup?RM:0);hitK[k]=(hitK[k]||0)+one*w*all;put(k,one*w*u*n*eff(one*w),undefined,n)})}
     uses=nu;
@@ -202,7 +203,7 @@ function simulate(id,L,items,pts){
     stars=id==="aurelion-sol"?1.3*(1+(nu.W?Math.min(.85,3*nu.W):0)):0;
     const PV=(a,b)=>(a+(b/1.0998-a)*lv);
     if(id==="aurelion-sol"){const wu=nu.W?Math.min(.85,3*nu.W):0;put("P",(PV(12,131)+5*rank("W")+.25*ap)*.571*2.3*(1+wu*1.8)*cS*RM,undefined,2.3)}
-    if(id==="braum")put("P",PV(26,215)*atk*.32*cS*RM);if(id==="darius")put("P",(PV(3.3,8.2)+.063*s.AB)*2.5*5/1.25*1.5*ramp(5/Math.max(.5,atk+hitsS/T3),0)*cS*RA,undefined,1.5);
+    if(id==="braum")put("P",PV(26,215)*atk*.32*cS*RM);if(id==="darius")put("P",(PV(3.3,8.2)+.063*s.AB)*2.5*5/1.25*1.5*ramp(5/Math.max(.5,atk+hitsS/T3),0)*(z.lane?.4:1)*cS*RA,undefined,1.5);
     if(id==="galio")put("P",(PV(15,126)+ad+.4*ap+.6*Math.max(0,mr-B.mr))*Math.min(atk,.2+.6*(nu.Q||0)+.6*(nu.E||0))*1.8*cS*RM,undefined,1.8);
     if(id==="katarina")put("P",((L<20?68+237*(L-1)/19:L<45?275+(L-20)*12:612)+ap+.6*s.AB)*((nu.Q||0)+(nu.W||0))*.85*T3*cS*RM,undefined,T3);
     if(id==="lux")put("P",(PV(30,219)+.35*ap)*Math.min(atk,(nu.Q||0)*1.6+(nu.E||0)*T3+(nu.R||0)*T3)*cS*RM);
