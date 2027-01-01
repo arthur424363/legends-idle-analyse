@@ -306,7 +306,7 @@ function simulate(id,L,items,pts){
     if(P.some(p=>p.hemo)&&(I.ls||0)+(I.ov||0)+(q.ls||0)+(q.ov||0)>=.3)H+=500;
     const V=()=>({A:ad,AB:Math.max(0,ad-B.ad),A0:B.ad,P:ap,H,HB:Math.max(0,H-B.hp),MM:H*.3,R:ar,RB:Math.max(0,ar-B.ar),M:Math.max(0,mr-B.mr*.0),N:MN,NI:I.mn||0,S:H*.12,L:H*.02,E:(I.le||0)+S("le"),TH:TF,TM:TF*.45,TC:TF*.55});
     const ev2=(v,s)=>{let t=0;for(const k in v)t+=v[k]*(s[k]||0);return t};
-    let s=V();for(const[p,ks]of PC)for(const to of ks){const x=ev2(p.cv[to],s);if(to==="ad")ad+=x;else if(to==="ap")ap+=x*(1+S("apx"));else H+=x}
+    let s=V();for(const[p,ks]of PC)for(const to of ks){/* L’Armure sanguine ignore les PV que Sion gagne en chasse : 5 888 d’attaque relevés en jeu avec 156 k PV. */const x=ev2(p.cv[to],p.cv.ad&&p.cv.ad.HB&&kHP?{...s,HB:Math.max(0,s.HB-kHP)}:s);if(to==="ad")ad+=x;else if(to==="ap")ap+=x*(1+S("apx"));else H+=x}
     s=V();let dA=0,dP=0;for(const[to,v,w]of conv){const x=ev2(v,s)*w;if(to==="ad")dA+=x;else dP+=x}ad+=dA;ap+=dP;
     let cr=(I.cr||0)+(q.cr||0)+(id==="twitch"?(own.x3?.[0]||0)*Math.max(0,Math.min(1,(PST-2)/4)):0)+crK*Math.min(.3,S("crHB")*(H-B.hp)),cd=2+(I.cd||0)+(q.cd||0)+(I.cr||0)*S("cdc");if(id==="yasuo"||id==="yone"){cr*=2;cd-=.1;if(cr>1)ad+=50*(cr-1)}if(has("ie")&&cr>1)cd+=2*Math.min(1,(id==="yasuo"||id==="yone"?0:cr-1));cr=Math.min(1,cr);
     const bas=B.as1+(I.as||0)+(q.as||0)+S("as")+(id==="ezreal"?.5*ramp(5/Math.max(.2,hitsS),6):id==="irelia"?4*(.1+.15*lv)*ramp(4/Math.max(.2,allUse),6):id==="locke"&&rank("W")?(.4+.3*lv)*on5("W",5):id==="zeri"?.3*on5("R",5):id==="twitch"?(own.x9?.[0]||0)*on5("W",3):0);let as=B.as*(1+bas);
@@ -938,7 +938,7 @@ function simulate(id,L,items,pts){
     if(P.some(p=>p.hemo)&&(I.ls||0)+(I.ov||0)+(q.ls||0)+(q.ov||0)>=.3)H+=500;
     const V=()=>({A:ad,AB:Math.max(0,ad-B.ad),A0:B.ad,P:ap,H,HB:Math.max(0,H-B.hp),MM:H*.3,R:ar,RB:Math.max(0,ar-B.ar),M:Math.max(0,mr-B.mr*.0),N:MN,NI:I.mn||0,S:H*.12,L:H*.02,E:(I.le||0)+S("le"),TH:TF,TM:TF*.45,TC:TF*.55});
     const ev2=(v,s)=>{let t=0;for(const k in v)t+=v[k]*(s[k]||0);return t};
-    let s=V();for(const[p,ks]of PC)for(const to of ks){const x=ev2(p.cv[to],s);if(to==="ad")ad+=x;else if(to==="ap")ap+=x*(1+S("apx"));else H+=x}
+    let s=V();for(const[p,ks]of PC)for(const to of ks){/* L’Armure sanguine ignore les PV que Sion gagne en chasse : 5 888 d’attaque relevés en jeu avec 156 k PV. */const x=ev2(p.cv[to],p.cv.ad&&p.cv.ad.HB&&kHP?{...s,HB:Math.max(0,s.HB-kHP)}:s);if(to==="ad")ad+=x;else if(to==="ap")ap+=x*(1+S("apx"));else H+=x}
     s=V();let dA=0,dP=0;for(const[to,v,w]of conv){const x=ev2(v,s)*w;if(to==="ad")dA+=x;else dP+=x}ad+=dA;ap+=dP;
     let cr=(I.cr||0)+(q.cr||0)+(id==="twitch"?(own.x3?.[0]||0)*Math.max(0,Math.min(1,(PST-2)/4)):0)+crK*Math.min(.3,S("crHB")*(H-B.hp)),cd=2+(I.cd||0)+(q.cd||0)+(I.cr||0)*S("cdc");if(id==="yasuo"||id==="yone"){cr*=2;cd-=.1;if(cr>1)ad+=50*(cr-1)}if(has("ie")&&cr>1)cd+=2*Math.min(1,(id==="yasuo"||id==="yone"?0:cr-1));cr=Math.min(1,cr);
     const bas=B.as1+(I.as||0)+(q.as||0)+S("as")+(id==="ezreal"?.5*ramp(5/Math.max(.2,hitsS),6):id==="irelia"?4*(.1+.15*lv)*ramp(4/Math.max(.2,allUse),6):id==="locke"&&rank("W")?(.4+.3*lv)*on5("W",5):id==="zeri"?.3*on5("R",5):id==="twitch"?(own.x9?.[0]||0)*on5("W",3):0);let as=B.as*(1+bas);
