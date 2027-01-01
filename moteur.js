@@ -4,8 +4,8 @@
    Trajets et combats calés sur des compteurs réels du jeu. Sert à comparer des builds, pas à prédire un nombre exact. */
 const SCALE=L=>1621**(((Math.min(L,1000)-1)/999)**1.08);
 let STACK=6000;/* éliminations de Sion depuis son dernier retour à la Fontaine *//* Dernier état calculé : le calcul suivant, presque pareil, part de là au lieu de zéro. */
-/* Réglé sur les attaques réellement comptées par le jeu (11 par camp de raptors pour Irelia) : les sorts de zone ne touchent pas toujours tout le groupe. */
-let EA=.75,ES=1.2,CHAUD=null,PERF=0,T3=2.2,TAL=1,HZ=null,WALK=7.3,BONUS=[1,1];const RMUL={C:.82,B:.91,A:1,S:1.1,SS:1.21,SSS:1.34,D:.73},SQ=new Set(["as","cr","ls","ov","mp","ms"]);
+/* Réglés avec le trajet sur les mêmes neuf mesures réelles. */
+let EA=1.15,ES=1.2,CHAUD=null,PERF=0,T3=2.2,TAL=1,HZ=null,WALK=7.5,BONUS=[1,1];const RMUL={C:.82,B:.91,A:1,S:1.1,SS:1.21,SSS:1.34,D:.73},SQ=new Set(["as","cr","ls","ov","mp","ms"]);
 const lerp=(a,L)=>!a?0:L<=20?a[0]+(a[1]-a[0])*(L-1)/19:L<=100?a[1]+(a[2]-a[1])*(L-20)/80:L<=500?a[2]+(a[3]-a[2])*(L-100)/400:a[3];
 /* Les effets qui s'accumulent sont comptés à leur valeur moyenne sur un monstre qui meurt en 1 à 3 secondes, pas à leur maximum. */
 /* Passifs d'objets, dans l'unité du champion. on : à l'impact ; nth : toutes les N attaques ; sb : lame enchantée ; burn : brûlure par seconde ;
@@ -67,8 +67,8 @@ for(const k of["serpents-fang","sundered-sky"])IT[k]={...IT[k],hand:1};IT["umbra
 /* Champions : soin ou bouclier de leur kit (utile aux objets qui y réagissent), contrôle, immobilisation, et tir à 600 unités ou plus. */
 const KITHS={darius:u=>u.Q,garen:u=>u.W,irelia:u=>u.Q,locke:u=>u.W,lulu:u=>u.E*.3,lux:u=>u.W*2,sion:u=>u.W,yone:u=>u.W,kayn:u=>u.E,yasuo:()=>.08};
 const CCS={ahri:"E","aurelion-sol":"QR",braum:"QR",darius:"EW",draven:"E",galio:"WER",irelia:"ER",kayn:"W",locke:"QR",lulu:"QR",lux:"QE",singed:"WE",sion:"QER",twitch:"W",yasuo:"R",yone:"R",zeri:"W"},IMM={ahri:"E","aurelion-sol":"QR",braum:"R",darius:"E",draven:"E",galio:"WER",irelia:"E",lulu:"R",lux:"Q",singed:"E",sion:"QER",yasuo:"R",yone:"R"},FAR=/^(ahri|lux|ezreal|locke|zeri|lulu|twitch|draven)$/;
-/* Un cinquième du trajet ne dépend pas de la vitesse : attente, repérage, début du combat. C’est une hypothèse. */
-const QK=1.45,legs=ms=>.2+.8*395/ms;
+/* Environ deux tiers du temps entre deux camps ne dépendent pas de la vitesse : attente, repérage, fin et début de combat. Réglé sur neuf mesures réelles, dont un changement complet d’équipement d’Irelia. */
+const QK=1.45,legs=ms=>.65+.35*395/ms;
 /* Secondes entre le lancement d’un sort et ses dégâts : charge, vol, explosion retardée, cumuls à poser. */
 const LAG={ahri:{Q:1,E:.4,R:.5},"aurelion-sol":{Q:.7,R:.35},braum:{Q:.5,R:.5,P:1.5},darius:{Q:.75,P:2},draven:{E:.5,R:1},ezreal:{Q:.4,W:.6,R:1},galio:{Q:1,W:1.25,E:.4,R:2.75,P:.3},garen:{E:1.5,Q:.2},irelia:{Q:.1,W:.75,E:.5,R:.5},katarina:{Q:.5,W:1.25,E:.15,R:1.25,P:1.1},kayn:{Q:.3,W:.55,R:2.5},locke:{Q:1.2,E:.5,R:1},lulu:{Q:.4,E:.1},lux:{Q:.6,E:1.5,R:1,P:1},singed:{Q:1.5,W:.4},sion:{Q:1.7,W:3,E:.3,R:.5},twitch:{P:3,W:1.5,E:2.5},yasuo:{Q:.25,R:.5},yone:{Q:.25,W:.35,E:4,R:.75},zeri:{W:.5,R:.25}};
 /* Fréquence réelle des sorts, comparée au délai de recharge : mesurée sur les compteurs du jeu. */
@@ -255,9 +255,9 @@ function simulate(id,L,items,pts){
       /* Coup le plus fort sur un seul monstre, en part de ses PV : à partir de 1, il one-shot. */
       hitK.A=av*crA*cA*amA*ty(at0)*all+on*cI*all;let shot=0,shotK="";for(const k in hitK)if((k==="A"||nu[k]>.02)&&hitK[k]/TH>shot){shot=hitK[k]/TH;shotK=k}
       /* Survie : dégâts du camp pendant le combat, puis du boss, comparés aux PV, aux réserves et aux soins. De loin, un champion en prend moins. */
-      const cut=(res)=>100/(100+Math.max(0,res))*Math.max(.25,dr),kite=ranged?.6:1,inC=cp.reduce((n,m)=>n+m.n*m.rt*(m.n>1?.5:.85)*(m.d+m.pc*H*.6)*cut(m.mg?mr:ar),0)*kite,bossK=bo?(mit(bo.ar,shA.reduce((a,b)=>a*b,1)*(1-S("shA")),S("shF"),1-(1-(I.pa||0))*(1-(q.pa||0))*(1-S("pa")),(I.le||0)+S("le"))/RA+mit(bo.mr,shM.reduce((a,b)=>a*b,1)*(1-S("shM")),S("shF"),1-(1-(I.pm||0))*(1-(q.pm||0))*(1-S("pm")),I.pf||0)/RM)/2:1;
-      const Tb=bo?bo.hp/Math.max(50,solo1*bossK*.8):0,inB=bo?bo.d*bo.rt*1.5*cut(bo.mg?mr:ar)*kite:0,T=camp(),lossC=Math.max(0,inC-heal)*T,lossB=Math.max(0,inB-heal)*Tb,safe=own0*(H+sv)/Math.max(1,1.4*lossB+2.5*lossC);
-      return{shot,shotK,safe,lossB:lossB/(own0*(H+sv)),lossC:lossC/(own0*(H+sv)),Tb,dps:sum,ehp:life*(1+(ar+mr)/200)/Math.max(.25,dr),heal,pot,parts:out,uses:nu,stats:{ad,ap,hp:H,as,cr,cd,ar,mr},cover:total?cover/total:1,...hunt(id,L,z,T,Tb,(lerp(C.base.ms,L)+(I.ms||0))*(1+(I.mp||0)+(q.ms||0)),Pm,a+kh,gx,lag,pot)}}
+      const cut=(res)=>100/(100+Math.max(0,res))*Math.max(.25,dr),kite=ranged?.6:1,/* 2,2 : écart mesuré entre les dégâts subis par Irelia et ce calcul */inC=2.2*cp.reduce((n,m)=>n+m.n*m.rt*(m.n>1?.5:.85)*(m.d+m.pc*H*.6)*cut(m.mg?mr:ar),0)*kite,bossK=bo?(mit(bo.ar,shA.reduce((a,b)=>a*b,1)*(1-S("shA")),S("shF"),1-(1-(I.pa||0))*(1-(q.pa||0))*(1-S("pa")),(I.le||0)+S("le"))/RA+mit(bo.mr,shM.reduce((a,b)=>a*b,1)*(1-S("shM")),S("shF"),1-(1-(I.pm||0))*(1-(q.pm||0))*(1-S("pm")),I.pf||0)/RM)/2:1;
+      const Tb=bo?bo.hp/Math.max(50,solo1*bossK*.8):0,inB=bo?bo.d*bo.rt*1.5*cut(bo.mg?mr:ar)*kite:0,T=camp(),lossC=Math.max(0,inC-heal)*T,lossB=Math.max(0,inB-heal)*Tb,soinH=Math.max(0,lossC+(bo?fam/(z.per||490)*lossB:0)-reg*tf)/(T+tf)*3600/230,safe=own0*(H+sv)/Math.max(1,1.4*lossB+2.5*lossC);
+      return{shot,shotK,safe,lossB:lossB/(own0*(H+sv)),lossC:lossC/(own0*(H+sv)),Tb,soinH,dps:sum,ehp:life*(1+(ar+mr)/200)/Math.max(.25,dr),heal,pot,parts:out,uses:nu,stats:{ad,ap,hp:H,as,cr,cd,ar,mr},cover:total?cover/total:1,...hunt(id,L,z,T,Tb,(lerp(C.base.ms,L)+(I.ms||0))*(1+(I.mp||0)+(q.ms||0)),Pm,a+kh,gx,lag,pot+soinH)}}
   }
 }
 /* Une chasse alterne trajets et combats. WALK est le trajet moyen entre deux familles de monstres, à 395 de vitesse,
@@ -277,7 +277,7 @@ const jungle=L=>GAME.zones.filter(z=>z.fam&&z.open<=L);
 function zoneRank(id,L,items,pts){return jungle(L).map(z=>({z,r:inZone(z,()=>simulate(id,L,items,pts))})).sort((a,b)=>b.r.xph-a.r.xph)}
 /* Cale le trajet et les bonus du compte sur les chiffres du panneau de chasse. */
 function calibrate(id,L,items,pts,z,real){
-  const w=WALK,b=BONUS;WALK=7.3;BONUS=[1,1];const r=inZone(z,()=>simulate(id,L,items,pts));let walk=7.3;
+  const w=WALK,b=BONUS;WALK=7.5;BONUS=[1,1];const r=inZone(z,()=>simulate(id,L,items,pts));let walk=7.5;
   if(real.kph>0)walk=Math.max(1,Math.min(60,(3600/real.kph-r.fight)*(z.fam||3)/legs(r.ms)/zw(z)));
   const k=real.kph>0?real.kph:r.kph,out={walk,bx:real.xph>0?real.xph/(r.xph/r.kph*k):1,bg:real.gph>0?real.gph/(r.gph/r.kph*k):1,guess:r.kph};WALK=w;BONUS=b;return out;
 }
@@ -373,7 +373,7 @@ function* bestBuild(id,L,{need=1,can=()=>true,perf=PERF,shakes=3,salt=0,starts=n
 function* searchBuild(q){
   const z=GAME.zones.find(x=>x.id===q.zone),C=GAME.champs[q.id],a=[HZ,T3,WALK,BONUS,PERF],st0=STACK;HZ=z;T3=2.2*(z&&z.fam>4?1.4:1);WALK=q.walk;BONUS=[1,1];PERF=q.perf?1:0;
   try{
-    const b=yield*bestBuild(q.id,q.L,{need:q.need||1,perf:PERF,starts:q.starts}),R=b.r,out={ids:b.ids,pts:b.pts,gem:b.gem,combos:b.combos.map(c=>c[0]),pool:buildPool(q.L).length,r:{kph:R.kph,xph:R.xph,gph:R.gph,walk:R.walk,fight:R.fight,pot:R.pot,shot:R.shot,shotK:R.shotK,safe:R.safe,lossB:R.lossB,lossC:R.lossC,Tb:R.Tb,fam:(z&&z.fam)||3,stats:R.stats}};
+    const b=yield*bestBuild(q.id,q.L,{need:q.need||1,perf:PERF,starts:q.starts}),R=b.r,out={ids:b.ids,pts:b.pts,gem:b.gem,combos:b.combos.map(c=>c[0]),pool:buildPool(q.L).length,r:{kph:R.kph,xph:R.xph,gph:R.gph,walk:R.walk,fight:R.fight,pot:R.pot,soinH:R.soinH,shot:R.shot,shotK:R.shotK,safe:R.safe,lossB:R.lossB,lossC:R.lossC,Tb:R.Tb,fam:(z&&z.fam)||3,stats:R.stats}};
     out.why=b.ids.map((id,i)=>{const w=simulate(q.id,q.L,b.items.filter((_,j)=>j!==i),b.pts);const it=b.items[i],st=[];
       /* Pourquoi cet objet : on retire chaque attribut, puis le passif, et on mesure la perte. */
       for(const k in it.s){if(!STATF[k])continue;const s={...it.s};delete s[k];const g=prod(R)/prod(simulate(q.id,q.L,b.items.map((x,j)=>j===i?{...x,s}:x),b.pts))-1;if(g>.002)st.push([k,+g.toFixed(4)])}
